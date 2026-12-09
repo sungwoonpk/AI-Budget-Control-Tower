@@ -1,0 +1,107 @@
+{
+  "realm": "tower",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "clients": [
+    {
+      "clientId": "tower",
+      "name": "AI Budget Control Tower",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "dev-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/auth/oidc/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "lena.novak",
+      "email": "lena.novak@kestrel.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lena",
+      "lastName": "Novak",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "diego.weber",
+      "email": "diego.weber@kestrel.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Diego",
+      "lastName": "Weber",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "yuna.garcia",
+      "email": "yuna.garcia@kestrel.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Yuna",
+      "lastName": "Garcia",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "ibrahim.chen",
+      "email": "ibrahim.chen@kestrel.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ibrahim",
+      "lastName": "Chen",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "aisha.kim",
+      "email": "aisha.kim@kestrel.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Aisha",
+      "lastName": "Kim",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+# The whole product on one machine: `make stack-up`, then open http://localhost:8080.
+#
+#   tower     http://localhost:8080   the product
+#   mailpit   http://localhost:8025   catches the sign-in emails
+#   keycloak  http://localhost:8081   single sign-on (user lena.novak@kestrel.example, password demo)
+#
+# Every password here is for a throwaway local stack. Nothing in this file is for production.
+name: ai-budget-control-tower
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tower
+      POSTGRES_PASSWORD: tower
+      POSTGRES_DB: tower
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tower -d tower"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "8025:8025"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Browsers reach Keycloak at localhost:8081, the server at keycloak:8080. Tokens name the first as their issuer;
+      # the back channel (token and key endpoints) answers on whichever address it was asked on.
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/tower-realm.json:/opt/keycloak/data/import/tower-realm.json:ro
+    ports:
+      - "8081:8080"
+    healthcheck:
+      # The image has no curl; this opens the health port with bash.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  seed:
+    build:
+      context: ..
+    image: ai-budget-control-tower:compose
+    pull_policy: never
+    command: ["seed", "-if-missing"]
+    environment:
+      TOWER_DATABASE_URL: postgres://tower:tower@postgres:5432/tower
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  tower:
+    image: ai-budget-control-tower:compose
+    pull_policy: never
+    command: ["serve", "-migrate"]
+    environment:
+      TOWER_DATABASE_URL: postgres://tower:tower@postgres:5432/tower
+      TOWER_BASE_URL: http://localhost:8080
+      TOWER_SECRET: local-stack-secret-not-for-production-0123456789
+      TOWER_ORG: kestrel-labs
+      TOWER_SMTP_ADDR: mailpit:1025
+      TOWER_MAIL_FROM: tower@kestrel.example
+      TOWER_OIDC_ISSUER: http://localhost:8081/realms/tower
+      TOWER_OIDC_DISCOVERY_URL: http://keycloak:8080/realms/tower
+      TOWER_OIDC_CLIENT_ID: tower
+      TOWER_OIDC_CLIENT_SECRET: dev-secret
+    ports:
+      - "8080:8080"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+
+volumes:
+  pgdata:

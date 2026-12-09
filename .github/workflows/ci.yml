@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Format, vet, staticcheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The tests run against a real PostgreSQL: row level security, the audit trigger and the migrations are the
+    # database's work, and a mock would only repeat what we believe about it.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: tower
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TOWER_TEST_DATABASE_URL: postgres://postgres:tower@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "these files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          staticcheck ./...
+      # An ignored error is how a failed write goes unnoticed. The exclusions are listed, with reasons, in .errcheck-excludes.
+      - name: errcheck
+        run: |
+          go install github.com/kisielk/errcheck@latest
+          errcheck -ignoretests -exclude .errcheck-excludes ./...
+      - name: gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          gosec -quiet ./...
+      - name: Tests with the race detector, and coverage
+        run: go test -race -count=1 -timeout 10m ./... -coverprofile=cover.out -coverpkg=./...
+      # A skipped test passes silently. These must have run.
+      - name: The database tests really ran
+        run: |
+          go test -count=1 -v -run 'TestRowLevelSecurityKeepsOrganizationsApart$|TestAuditLogIsChainedAndAppendOnly$' ./internal/org | tee db-tests.txt
+          grep -q -- '--- PASS: TestRowLevelSecurityKeepsOrganizationsApart' db-tests.txt
+          grep -q -- '--- PASS: TestAuditLogIsChainedAndAppendOnly' db-tests.txt
+          ! grep -q -- '--- SKIP' db-tests.txt
+      - name: Coverage gate
+        run: |
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          echo "coverage: ${total}%"
+          awk -v t="$total" 'BEGIN { exit (t >= 85.0 ? 0 : 1) }' || { echo "coverage fell under 85%"; exit 1; }
+
+  vuln:
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  stack:
+    name: The compose stack starts and signs someone in
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f deploy/compose.yaml up -d --build --wait
+      - name: Sign in with an email link and with single sign-on
+        run: scripts/smoke.sh
+      - if: failure()
+        run: docker compose -f deploy/compose.yaml logs --no-color | tail -200
+      - if: always()
+        run: docker compose -f deploy/compose.yaml down -v
