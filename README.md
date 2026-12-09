@@ -18,7 +18,7 @@ mock vendor APIs stand in for the real ones.
   <img src="docs/images/design-overview-dark.png" width="49%" alt="Overview screen, dark theme">
 </p>
 
-*Milestone 0 mockup ([design/](design/index.html)). It is being redone before any screen is built.*
+*Clickable mockup, second version ([design/](design/index.html)): one plain answer per screen, a spend-through-the-month chart, a bar per team. Open the file in a browser. The real screens follow it in milestone 3.*
 
 ## Status
 
