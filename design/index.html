@@ -5,203 +5,206 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Budget Control Tower: design</title>
 <style>
+/* Control tower: one answer per screen, hairline rules instead of cards, numbers in a readout face. */
 :root {
   color-scheme: light;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-  --page: #f5f5f7; --card: #ffffff; --raised: #ffffff;
-  --fill: rgba(118,118,128,.12); --fill2: rgba(118,118,128,.07);
-  --text: #1d1d1f; --text2: #6e6e73; --text3: #86868b;
-  --sep: rgba(0,0,0,.08); --grid: #ececf0; --axis: #c7c7cc;
-  --accent: #0071e3; --accent-text: #0066cc; --on-accent: #ffffff; --wash: rgba(0,113,227,.08);
-  --green: #34c759; --green-text: #248a3d; --orange: #ff9500; --orange-text: #c93400; --red: #ff3b30; --red-text: #d70015;
-  --sidebar: rgba(242,242,245,.78); --shadow: 0 1px 2px rgba(0,0,0,.04), 0 0 0 .5px rgba(0,0,0,.06);
-  --seg-on: #ffffff; --seg-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04);
-  --tip: rgba(255,255,255,.94);
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --page: #fbfbf9; --raise: #f3f3ef;
+  --ink: #131314; --ink2: #5a5a5e; --ink3: #85858a;
+  --rule: #e2e2dc; --grid: #ecece7;
+  --accent: #2438d6; --accent-wash: rgba(36,56,214,.08);
+  --ok: #1a7f37; --warn: #a15c00; --bad: #c8321a;
+  --tip: #131314; --tip-ink: #fbfbf9;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #000000; --card: #1c1c1e; --raised: #2c2c2e;
-  --fill: rgba(118,118,128,.24); --fill2: rgba(118,118,128,.14);
-  --text: #f5f5f7; --text2: #a1a1a6; --text3: #8e8e93;
-  --sep: rgba(255,255,255,.1); --grid: #2c2c2e; --axis: #48484a;
-  --accent: #0a84ff; --accent-text: #409cff; --on-accent: #ffffff; --wash: rgba(10,132,255,.16);
-  --green: #30d158; --green-text: #30d158; --orange: #ff9f0a; --orange-text: #ff9f0a; --red: #ff453a; --red-text: #ff6961;
-  --sidebar: rgba(28,28,30,.74); --shadow: 0 0 0 .5px rgba(255,255,255,.09);
-  --seg-on: #636366; --seg-shadow: none;
-  --tip: rgba(44,44,46,.94);
-  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+  --page: #0e0e10; --raise: #19191c;
+  --ink: #ededea; --ink2: #a3a3a8; --ink3: #7c7c82;
+  --rule: #2a2a2e; --grid: #1f1f23;
+  --accent: #8d9dff; --accent-wash: rgba(141,157,255,.12);
+  --ok: #4cc26b; --warn: #eba233; --bad: #ff6d4d;
+  --tip: #ededea; --tip-ink: #0e0e10;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--page); color: var(--text); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; letter-spacing: -.005em; }
-a { color: var(--accent-text); text-decoration: none; }
-a:hover { text-decoration: underline; }
-button { font: inherit; }
-.num, td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
-.tab { font-variant-numeric: tabular-nums; }
+body { background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+a:hover { color: var(--accent); }
+button { font: inherit; color: inherit; }
+.n { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.r { text-align: right; }
+.quiet { color: var(--ink3); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.app { display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; }
-.sidebar { position: sticky; top: 0; height: 100vh; overflow: auto; background: var(--sidebar); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px); border-right: .5px solid var(--sep); padding: 16px 12px; display: flex; flex-direction: column; }
-.org { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; }
-.org .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(160deg, #2a8bf2, #0060df); display: grid; place-items: center; color: #fff; }
-.org b { display: block; font-size: 14px; font-weight: 600; }
-.org span { font-size: 12px; color: var(--text2); }
-.navgroup { margin: 10px 0 2px; padding: 0 10px; font-size: 11px; font-weight: 600; color: var(--text3); }
-.nav { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; color: var(--text); font-size: 14px; }
-.nav:hover { background: var(--fill2); text-decoration: none; }
-.nav svg { width: 18px; height: 18px; color: var(--accent); flex: none; }
-.nav[aria-current="page"] { background: var(--fill); font-weight: 600; }
-.nav .count { margin-left: auto; font-size: 12px; color: var(--text2); font-weight: 500; }
+.app { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; overflow: auto; border-right: 1px solid var(--rule); padding: 28px 22px 22px; display: flex; flex-direction: column; }
+.brand b { display: block; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.brand span { font-size: 12.5px; color: var(--ink3); }
+#nav { margin-top: 30px; }
+.navgroup { margin: 24px 0 6px; font-size: 12px; color: var(--ink3); }
+.nav { display: flex; align-items: baseline; gap: 8px; padding: 5px 0 5px 12px; margin-left: -12px; border-left: 2px solid transparent; font-size: 14.5px; color: var(--ink2); }
+.nav:hover { color: var(--ink); }
+.nav[aria-current="page"] { color: var(--ink); font-weight: 600; border-left-color: var(--accent); }
+.nav .count { margin-left: auto; font: 12px var(--mono); color: var(--ink3); }
 .sidebar .spacer { flex: 1; }
-.demo { margin: 10px 8px; padding: 10px 12px; border-radius: 10px; background: var(--fill2); font-size: 12px; color: var(--text2); line-height: 1.4; }
-.demo b { color: var(--text); font-weight: 600; }
-.theme { margin: 4px 8px 0; }
+.demo { border-top: 1px solid var(--rule); padding-top: 14px; font-size: 12.5px; color: var(--ink3); line-height: 1.45; }
+.demo b { color: var(--ink2); font-weight: 600; }
+.theme { margin-top: 14px; display: flex; gap: 14px; font-size: 13px; }
+.theme button { background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink3); }
+.theme button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
 
-.main { padding: 34px 48px 72px; width: 100%; max-width: 1200px; }
-.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-.title { font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -.022em; margin: 0; }
-.subtitle { color: var(--text2); margin: 6px 0 0; font-size: 15px; }
-.crumb { font-size: 13px; color: var(--text2); margin-bottom: 6px; }
+.main { padding: 36px 56px 96px; max-width: 1160px; width: 100%; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.kicker { font-size: 13px; color: var(--ink2); margin-bottom: 14px; }
+.kicker a { color: var(--ink2); } .kicker a:hover { color: var(--accent); }
+.lede { margin: 0; font-size: 34px; line-height: 1.16; font-weight: 640; letter-spacing: -.025em; max-width: 24em; text-wrap: balance; }
+.lede .n { font-family: var(--sans); font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: inherit; }
+.lede .bad { color: var(--bad); }
+.lede-sub { margin: 14px 0 0; color: var(--ink2); max-width: 44em; }
+.ctrl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding-top: 2px; }
 
-.grid { display: grid; gap: 16px; }
-.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.c21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-.mt { margin-top: 16px; }
-.card { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 20px 22px; min-width: 0; }
-.card h2 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
-.card .cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.card .note { font-size: 13px; color: var(--text2); }
+.sec { margin-top: 48px; border-top: 1px solid var(--ink); padding-top: 12px; }
+.sechead { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 14px; }
+.sechead h2 { margin: 0 auto 0 0; font-size: 15px; font-weight: 650; letter-spacing: -.005em; }
+.note { font-size: 13px; color: var(--ink3); }
+.sechead a { font-size: 13px; color: var(--ink2); } .sechead a:hover { color: var(--accent); }
+.cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 56px; }
+.cols.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-.stat .label { font-size: 13px; color: var(--text2); font-weight: 500; }
-.stat .value { font-size: 30px; font-weight: 600; letter-spacing: -.02em; margin: 6px 0 2px; }
-.stat .value small { font-size: 17px; font-weight: 500; color: var(--text2); letter-spacing: 0; }
-.stat .ctx { font-size: 13px; color: var(--text2); }
+.btn { appearance: none; border: 1px solid var(--rule); background: transparent; border-radius: 6px; padding: 6px 13px; font-size: 13.5px; font-weight: 520; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--ink3); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--page); }
+.btn.primary:hover { filter: brightness(1.1); }
+.btn.small { padding: 3px 10px; font-size: 13px; }
+.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 13.5px; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.meter { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
-.meter > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.meter.warn > i { background: var(--orange); }
-.meter.over > i { background: var(--red); }
-.meter.big { height: 10px; border-radius: 5px; }
-.meter.big > i { border-radius: 5px; }
-
-.status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.status svg { width: 14px; height: 14px; }
-.status.ok { color: var(--green-text); }
-.status.warn { color: var(--orange-text); }
-.status.bad { color: var(--red-text); }
-.status.off { color: var(--text2); }
-.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--text2); white-space: nowrap; }
-.badge.accent { background: var(--wash); color: var(--accent-text); }
-
-.btn { appearance: none; border: 0; border-radius: 980px; padding: 7px 16px; font-size: 14px; font-weight: 500; background: var(--fill); color: var(--accent-text); cursor: pointer; white-space: nowrap; }
-.btn:hover { filter: brightness(.97); }
-.btn.primary { background: var(--accent); color: var(--on-accent); }
-.btn.small { padding: 4px 12px; font-size: 13px; }
-.btn:focus-visible, .seg button:focus-visible, .nav:focus-visible { outline: 3px solid var(--wash); outline-offset: 1px; }
-
-.seg { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }
-.seg button { border: 0; background: transparent; padding: 4px 13px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; }
-.seg button[aria-pressed="true"] { background: var(--seg-on); box-shadow: var(--seg-shadow); }
-.controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.controls label { font-size: 13px; color: var(--text2); display: flex; align-items: center; gap: 8px; }
-
-.search { display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 9px; padding: 6px 10px; width: 260px; color: var(--text3); font-size: 14px; }
-.search svg { width: 15px; height: 15px; }
+.tabs { display: inline-flex; gap: 22px; border-bottom: 1px solid var(--rule); }
+.tabs button { white-space: nowrap; background: none; border: 0; padding: 4px 0 9px; margin-bottom: -1px; cursor: pointer; font-size: 14px; color: var(--ink3); border-bottom: 2px solid transparent; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+.setting { display: flex; gap: 10px; align-items: flex-end; font-size: 13px; color: var(--ink3); }
+.setting .lbl { padding-bottom: 9px; }
+.row-ctrl { display: flex; gap: 34px; flex-wrap: wrap; align-items: flex-end; }
+.search { border-bottom: 1px solid var(--rule); padding: 5px 0; width: 240px; color: var(--ink3); font-size: 14px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { font-size: 12px; font-weight: 600; color: var(--text2); text-align: left; padding: 0 10px 8px; white-space: nowrap; }
-td { padding: 10px; border-top: .5px solid var(--sep); vertical-align: middle; }
-th:first-child, td:first-child { padding-left: 0; }
-th:last-child, td:last-child { padding-right: 0; }
-tr.link { cursor: pointer; }
-tr.link:hover td { background: var(--fill2); }
-.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; flex: none; }
-.who .sub { font-size: 12px; color: var(--text2); }
-.cellmeter { display: flex; align-items: center; gap: 10px; }
-.cellmeter .meter { flex: 1; min-width: 60px; }
-.cellmeter span { width: 44px; text-align: right; font-size: 13px; }
+th { font-size: 12.5px; font-weight: 500; color: var(--ink3); text-align: left; padding: 0 12px 8px 0; white-space: nowrap; }
+td { padding: 11px 12px 11px 0; border-top: 1px solid var(--rule); vertical-align: middle; }
+td.n, th.r, td.r { text-align: right; }
+th.r, td.r { padding-right: 0; padding-left: 12px; }
+th.r + th, td.r + td { padding-left: 18px; }
+tr[data-go] { cursor: pointer; }
+tr[data-go]:hover td { background: var(--accent-wash); }
+td .sub { font-size: 12.5px; color: var(--ink3); }
+td a { font-weight: 520; }
+.bar-cell { display: flex; align-items: center; gap: 12px; min-width: 190px; }
+.bar-cell .runbar { flex: 1; }
+.bar-cell .n { width: 40px; text-align: right; font-size: 13px; color: var(--ink2); }
 
-.rows > .row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: .5px solid var(--sep); }
-.rows > .row:first-child { border-top: 0; padding-top: 0; }
-.rows .grow { flex: 1; min-width: 0; }
-.rows .sub { font-size: 13px; color: var(--text2); }
-.rows .amount { font-weight: 600; }
+/* runway bar: grey rule, ink = spent so far, coloured tick = expected by month end, vertical hairline = budget */
+.runbar { position: relative; height: 16px; min-width: 80px; }
+.runbar::before { content: ""; position: absolute; left: 0; right: 0; top: 7.5px; height: 1px; background: var(--rule); }
+.runbar i { position: absolute; display: block; }
+.runbar .sp { left: 0; top: 5px; height: 6px; background: var(--ink); }
+.runbar .fc { top: 7px; height: 2px; background: var(--accent); }
+.runbar .ft { top: 2px; width: 2px; height: 12px; margin-left: -1px; background: var(--accent); }
+.runbar .bd { top: 0; height: 16px; width: 1px; background: var(--ink3); }
+.runbar.warn .fc, .runbar.warn .ft { background: var(--warn); }
+.runbar.bad .fc, .runbar.bad .ft { background: var(--bad); }
+.runbar.big { height: 26px; } .runbar.big::before { top: 12.5px; } .runbar.big .sp { top: 8px; height: 10px; } .runbar.big .fc { top: 12px; height: 2px; } .runbar.big .ft { top: 4px; height: 18px; width: 3px; margin-left: -1.5px; } .runbar.big .bd { height: 26px; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text2); margin-bottom: 10px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.d { font-size: 13px; white-space: nowrap; color: var(--ink3); }
+.d.warn { color: var(--warn); font-weight: 560; } .d.bad { color: var(--bad); font-weight: 600; }
+.mark { display: inline-flex; gap: 6px; align-items: baseline; font-size: 13px; white-space: nowrap; }
+.mark i { font-style: normal; font-size: 9px; }
+.mark.ok { color: var(--ok); } .mark.warn { color: var(--warn); } .mark.bad { color: var(--bad); } .mark.off { color: var(--ink3); }
+
+.strips { border-bottom: 1px solid var(--rule); }
+.strip, .stripkey { display: grid; grid-template-columns: 176px minmax(0, 1fr) 52px 150px; gap: 20px; align-items: center; padding: 11px 0 11px 14px; border-top: 1px solid var(--rule); position: relative; }
+.strip::before { content: ""; position: absolute; left: 0; top: -1px; bottom: 0; width: 3px; background: transparent; }
+.strip.sev-bad::before { background: var(--bad); } .strip.sev-warn::before { background: var(--warn); }
+.strip:hover { background: var(--accent-wash); }
+.strip .nm { font-weight: 560; } .strip .nm span { display: block; font-weight: 400; font-size: 12.5px; color: var(--ink3); }
+.stripkey { border-top: 0; padding-top: 0; padding-bottom: 8px; font-size: 12.5px; color: var(--ink3); }
+.stripkey .kb { position: relative; height: 16px; }
+.stripkey .kb span { position: absolute; top: 0; transform: translateX(-50%); }
+.legend { display: inline-flex; gap: 18px; } .legend i { display: inline-block; width: 14px; height: 6px; margin-right: 6px; vertical-align: 1px; background: var(--ink); } .legend i.f { height: 2px; vertical-align: 3px; background: var(--accent); }
+
 svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
-svg.chart text { font-family: var(--font); font-size: 11px; fill: var(--text2); }
-.hit { fill: transparent; cursor: default; }
-.hit:hover { fill: var(--fill2); }
+svg.chart text { font-family: var(--sans); font-size: 11.5px; fill: var(--ink3); }
+svg.chart text.m { font-family: var(--mono); letter-spacing: -.02em; }
+svg.chart text.lab { fill: var(--ink); font-weight: 600; font-size: 12px; }
+.hit { fill: transparent; } .hit:hover { fill: var(--accent-wash); }
 
-.hbar { display: grid; grid-template-columns: 130px 1fr 76px 44px; align-items: center; gap: 12px; font-size: 14px; padding: 7px 0; }
-.hbar .track { height: 10px; border-radius: 5px; background: var(--fill2); overflow: hidden; }
-.hbar .track i { display: block; height: 100%; border-radius: 0 5px 5px 0; }
-.hbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+.ledger .lr { display: grid; grid-template-columns: minmax(0, 1fr) 84px 46px; gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--rule); font-size: 14px; }
+.ledger .lr:first-child { border-top: 0; }
+.ledger .tk { height: 3px; background: var(--grid); margin-top: 6px; } .ledger .tk i { display: block; height: 3px; background: var(--ink); }
+.ledger .lr .n:last-child { color: var(--ink3); font-size: 13px; }
 
-.finding { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; padding: 16px 0; border-top: .5px solid var(--sep); }
-.finding:first-child { border-top: 0; padding-top: 0; }
-.finding h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.finding p { margin: 0; font-size: 14px; color: var(--text2); }
-.finding .save { text-align: right; }
-.finding .save b { font-size: 20px; font-weight: 600; display: block; }
-.finding .save span { font-size: 12px; color: var(--text2); }
-.finding .actions { display: flex; gap: 8px; grid-column: 1 / -1; margin-top: 4px; }
+.list > .it { display: flex; gap: 14px; align-items: baseline; padding: 11px 0 11px 14px; border-top: 1px solid var(--rule); position: relative; }
+.list > .it:first-child { border-top: 0; }
+.list > .it::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; background: transparent; }
+.list > .it.bad::before { background: var(--bad); } .list > .it.warn::before { background: var(--warn); }
+.list .grow { flex: 1; min-width: 0; } .list .s { font-size: 13px; color: var(--ink3); }
 
-.tree .node { display: grid; grid-template-columns: 1fr 120px 150px 120px; align-items: center; gap: 12px; padding: 10px 0; border-top: .5px solid var(--sep); font-size: 14px; }
-.tree .node:first-child { border-top: 0; }
-.tree .l1 { padding-left: 22px; } .tree .l2 { padding-left: 44px; }
-.tree .name { font-weight: 500; }
-.tree .l0 .name { font-weight: 600; }
+.finding { display: grid; grid-template-columns: 36px minmax(0, 1fr) 150px; gap: 4px 20px; padding: 18px 0; border-top: 1px solid var(--rule); }
+.finding:first-child { border-top: 0; padding-top: 6px; }
+.finding .rank { font: 13px var(--mono); color: var(--ink3); padding-top: 3px; }
+.finding h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.finding p { margin: 2px 0 0; color: var(--ink2); max-width: 40em; }
+.finding .save { text-align: right; } .finding .save b { display: block; font: 600 22px var(--mono); letter-spacing: -.04em; } .finding .save span { font-size: 12.5px; color: var(--ink3); }
+.finding .act { grid-column: 2 / -1; display: flex; gap: 18px; align-items: baseline; margin-top: 4px; } .finding .act .scope { margin-left: auto; font-size: 12.5px; color: var(--ink3); }
 
-.change { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 2px 16px; padding: 12px 0; border-top: .5px solid var(--sep); }
-.change:first-of-type { border-top: 0; padding-top: 0; }
-.change .why { grid-column: 1 / -1; font-size: 13px; color: var(--text2); }
-.change .delta { text-align: right; font-weight: 600; }
-.up { color: var(--green-text); } .down { color: var(--text2); }
+.node { display: grid; grid-template-columns: minmax(0, 1fr) 96px 104px 190px; gap: 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--rule); font-size: 14px; }
+.node.l0 { font-weight: 640; } .node.l1 { padding-left: 0; font-weight: 560; background: var(--raise); padding-left: 10px; margin-top: 6px; border-top: 0; }
+.node.l2 { padding-left: 22px; }
+.node .cc { font: 12px var(--mono); color: var(--ink3); margin-left: 8px; font-weight: 400; }
+.tag { font-size: 12.5px; color: var(--ink3); white-space: nowrap; }
+.tag.on { color: var(--accent); font-weight: 560; }
 
-.request { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; }
-.request + .request { border-top: .5px solid var(--sep); padding-top: 18px; margin-top: 18px; }
-.request .reason { font-size: 14px; margin: 8px 0 0; }
-.request .facts { display: flex; gap: 22px; font-size: 13px; color: var(--text2); margin-top: 10px; flex-wrap: wrap; }
-.request .facts b { color: var(--text); font-weight: 600; }
-.request .ask { text-align: right; }
-.request .ask b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
-.request .ask .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.change { display: grid; grid-template-columns: minmax(0, 1fr) 80px; gap: 2px 16px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.change:first-of-type { border-top: 0; }
+.change .why { grid-column: 1 / -1; font-size: 13px; color: var(--ink3); }
+.change .dl { text-align: right; font: 600 15px var(--mono); letter-spacing: -.03em; } .change .dl.up { color: var(--ok); }
 
-.hero { padding: 26px 28px; }
-.hero .big { font-size: 44px; font-weight: 600; letter-spacing: -.03em; }
-.hero .big small { font-size: 20px; color: var(--text2); font-weight: 500; letter-spacing: 0; }
-.tips li { margin: 0 0 10px; }
-.tips { padding-left: 18px; margin: 0; font-size: 14px; }
-.privacy { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text2); }
-.privacy svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--text3); }
+.request { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 12px 48px; padding: 24px 0; border-top: 1px solid var(--rule); }
+.request:first-child { border-top: 0; padding-top: 4px; }
+.request .nm { font-weight: 600; font-size: 16px; } .request .nm span { font-weight: 400; color: var(--ink3); font-size: 13px; margin-left: 8px; }
+.request .reason { margin: 6px 0 14px; color: var(--ink2); max-width: 38em; }
+.facts { display: flex; gap: 30px; flex-wrap: wrap; } .facts div span { display: block; font-size: 12px; color: var(--ink3); } .facts div b { font: 560 14px var(--mono); letter-spacing: -.02em; }
+.request .ask { text-align: right; } .request .ask span { font-size: 12.5px; color: var(--ink3); display: block; }
+.request .ask b { display: block; font: 600 30px var(--mono); letter-spacing: -.05em; margin-bottom: 12px; }
+.request .btns { display: flex; gap: 8px; justify-content: flex-end; }
+.request .over { grid-column: 1 / -1; font-size: 13.5px; color: var(--ink2); }
 
-#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--tip); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.16), 0 0 0 .5px var(--sep); padding: 10px 12px; font-size: 12px; min-width: 160px; opacity: 0; transition: opacity .12s; }
+.tips { padding-left: 18px; margin: 0; } .tips li { margin: 0 0 10px; max-width: 34em; }
+.privacy { font-size: 13px; color: var(--ink3); max-width: 46em; }
+dl.kv { margin: 0; } dl.kv div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--rule); font-size: 14px; } dl.kv div:first-child { border-top: 0; } dl.kv dt { color: var(--ink2); } dl.kv dd { margin: 0; }
+
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--tip); color: var(--tip-ink); border-radius: 6px; padding: 9px 12px; font-size: 12.5px; opacity: 0; transition: opacity .08s; min-width: 150px; }
 #tip.on { opacity: 1; }
-#tip .t { font-weight: 600; margin-bottom: 6px; font-size: 13px; }
-#tip .l { display: flex; justify-content: space-between; gap: 18px; color: var(--text2); line-height: 1.6; }
-#tip .l b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
-#tip .l i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
-#err { position: fixed; bottom: 12px; left: 12px; right: 12px; background: #d70015; color: #fff; padding: 10px; border-radius: 8px; display: none; font-size: 13px; z-index: 20; }
+#tip .t { font-weight: 600; margin-bottom: 4px; }
+#tip .l { display: flex; justify-content: space-between; gap: 18px; opacity: .85; line-height: 1.6; }
+#tip .l b { font: 500 12.5px var(--mono); }
+#err { position: fixed; bottom: 12px; left: 12px; right: 12px; background: #c8321a; color: #fff; padding: 10px; border-radius: 6px; display: none; font-size: 13px; z-index: 20; }
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; } .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .main { padding: 24px 20px 64px; } .cols, .cols.even, .request { grid-template-columns: 1fr; gap: 24px; } .lede { font-size: 28px; }
+  .strip, .stripkey { grid-template-columns: 1fr 52px; } .strip .runcell, .stripkey .kb, .strip .dcell { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <div class="app">
   <nav class="sidebar" aria-label="Main">
-    <div class="org">
-      <div class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M7 8h10M5 13h14M8 18h8"/></svg></div>
-      <div><b>Kestrel Labs</b><span>AI Budget Control Tower</span></div>
-    </div>
+    <div class="brand"><b>Control Tower</b><span>Kestrel Labs</span></div>
     <div id="nav"></div>
     <div class="spacer"></div>
     <div class="demo"><b>Demo data.</b> A simulated company of 312 people. Every number on these pages is computed from it.</div>
-    <div class="theme"><div class="seg" role="group" aria-label="Appearance" id="theme"></div></div>
+    <div class="theme" id="theme" role="group" aria-label="Appearance"></div>
   </nav>
   <main class="main" id="main"></main>
 </div>
@@ -359,222 +362,211 @@ const FINDINGS = [
 ].sort((a, b) => b.saving - a.saving);
 const SAVINGS = sum(FINDINGS.map(f => f.saving));
 
+
 // ---------- formatting ----------
 const money = (n, d = 0) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = n => Math.round(n * 100) + '%';
-const initials = n => n.split(' ').map(x => x[0]).join('');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ICON = {
-  overview: '<path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/>',
-  explore: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  teams: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15 14.2c3 0 6 1.6 6 4.8"/>',
-  people: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>',
-  budgets: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>',
-  requests: '<path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"/>',
-  savings: '<path d="M5 19c8 0 14-6 14-14C11 5 5 11 5 19zM5 19l7-7"/>',
-  me: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.2c1.3-2 3.2-3 5.5-3s4.2 1 5.5 3"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
-  ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
-  warn: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.01"/>',
-  off: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
-  lock: '<rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 018 0V10"/>',
+const num = s => `<span class="n">${s}</span>`;
+const GLYPH = { ok: '●', warn: '▲', bad: '■', off: '○' };
+const mark = (k, t) => `<span class="mark ${k}"><i aria-hidden="true">${GLYPH[k]}</i>${t}</span>`;
+const sev = p => p > 1.02 ? 'bad' : p > .97 ? 'warn' : 'ok';
+const pacePhrase = (fc, b) => {
+  const d = fc - b, p = fc / b;
+  if (p > 1.02) return `<span class="d bad">${money(d)} over</span>`;
+  if (p > .97) return `<span class="d warn">${money(Math.abs(d))} ${d > 0 ? 'over' : 'under'}, tight</span>`;
+  return `<span class="d">${money(-d)} under</span>`;
 };
-const icon = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${ICON[n]}</svg>`;
-const status = (kind, text) => `<span class="status ${kind}">${icon(kind === 'ok' ? 'ok' : kind === 'off' ? 'off' : 'warn')}${text}</span>`;
-const paceStatus = p => p > 1.02 ? status('bad', 'Over budget') : p > .97 ? status('warn', 'Close to budget') : status('ok', 'On track');
-const meter = (v, cls = '') => `<div class="meter ${cls} ${v > 1.02 ? 'over' : v > .97 ? 'warn' : ''}"><i style="width:${Math.min(100, v * 100).toFixed(1)}%"></i></div>`;
-const avatar = m => `<div class="avatar" style="background:${m.hue}">${initials(m.name)}</div>`;
-const who = (m, sub) => `<div class="who">${avatar(m)}<div><div>${esc(m.name)}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>`;
 const tipAttr = (title, lines) => `data-tip="${esc(JSON.stringify({ title, lines }))}"`;
+const tickAt = (j, n) => (j % 7 === 0 && j < n - 4) || j === n - 1;
+const joinNames = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+// ---------- the runway bar: ink is spent so far, the coloured tick is expected by month end, the hairline is the budget ----------
+const SC = 1.3;
+function runbar(spent, fc, budget, cls = '') {
+  const s = Math.min(1, spent / budget / SC) * 100, f = Math.min(1, fc / budget / SC) * 100, b = 100 / SC;
+  return `<div class="runbar ${sev(fc / budget)} ${cls}" role="img" aria-label="Spent ${money(spent)}, expected ${money(fc)}, budget ${money(budget)}"><i class="sp" style="width:${s.toFixed(1)}%"></i><i class="fc" style="left:${s.toFixed(1)}%;width:${Math.max(0, f - s).toFixed(1)}%"></i><i class="ft" style="left:${f.toFixed(1)}%"></i><i class="bd" style="left:${b.toFixed(2)}%"></i></div>`;
+}
+const stripKey = () => `<div class="stripkey"><div></div><div class="kb"><span style="left:${(100 / SC).toFixed(2)}%">Budget</span></div><div></div><div></div></div>`;
+const legendKey = `<span class="legend"><span><i></i>Spent so far</span><span><i class="f"></i>Expected by Dec 31</span></span>`;
 
 // ---------- charts ----------
-function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p; return 10 * p; }
 function niceScale(v) {
   const raw = v / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= raw);
   return { max: Math.ceil(v / step) * step, step };
 }
-function yAxis(W, H, L, T, B, max, fmt, step) {
+const kfmt = v => v >= 1000 ? '$' + (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'K' : '$' + (v % 1 ? v.toFixed(1) : v);
+function axis(W, H, L, T, B, R, max, step) {
   let s = '';
   const n = Math.round(max / step);
   for (let k = 0; k <= n; k++) {
-    const v = step * k, y = H - B - (H - T - B) * k / n;
-    if (k) s += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--grid)"/>`;
-    s += `<text x="${L - 8}" y="${y + 4}" text-anchor="end">${fmt(v)}</text>`;
+    const y = H - B - (H - T - B) * k / n;
+    if (k) s += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--grid)"/>`;
+    s += `<text class="m" x="${L - 10}" y="${y + 4}" text-anchor="end">${kfmt(step * k)}</text>`;
   }
-  return s + `<line x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--axis)"/>`;
+  return s + `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--ink3)"/>`;
 }
-const kfmt = v => v >= 1000 ? '$' + (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'K' : '$' + (v % 1 ? v.toFixed(1) : v);
-function columns(rows, opts = {}) {
-  // rows: [{label, values: [..per series]}], series colors from opts.colors
-  const W = opts.w || 1040, H = opts.h || 230, L = 46, T = 10, B = 26;
-  const totals = rows.map(r => sum(r.values));
-  const { max, step } = niceScale(Math.max(...totals) * 1.02);
-  const slot = (W - L) / rows.length, bw = Math.min(22, slot * .62), ph = H - T - B;
-  let s = yAxis(W, H, L, T, B, max, kfmt, step);
-  rows.forEach((r, i) => {
-    const x = L + i * slot + (slot - bw) / 2;
-    let y = H - B;
-    const top = r.values.reduce((a, v, k) => v > 0 ? k : a, -1);
-    r.values.forEach((v, k) => {
-      if (v <= 0) return;
-      const h = v / max * ph;
-      const gap = k === 0 ? 0 : 2;
-      const hh = Math.max(0, h - gap);
-      const yy = y - h;
-      if (k === top && hh > 4) {
-        s += `<path d="M${x} ${yy + hh} V${yy + 4} Q${x} ${yy} ${x + 4} ${yy} H${x + bw - 4} Q${x + bw} ${yy} ${x + bw} ${yy + 4} V${yy + hh} Z" fill="${opts.colors[k]}"/>`;
-      } else s += `<rect x="${x}" y="${yy}" width="${bw}" height="${hh}" fill="${opts.colors[k]}"/>`;
-      y -= h;
-    });
-    if (r.tick) s += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${r.label}</text>`;
-    const lines = (opts.names || []).map((n, k) => [n, money(r.values[k]), opts.colors[k]]).filter((_, k) => r.values[k] > 0);
-    if (opts.names && opts.names.length > 1) lines.push(['Total', money(totals[i]), null]);
-    s += `<rect class="hit" x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}" rx="4" ${tipAttr(r.label + (r.sub ? ', ' + r.sub : ''), lines.length ? lines : [['Spent', money(totals[i]), null]])}/>`;
+// Spend through the month: solid is what happened, dashed is what the current pace expects, the line is the budget.
+function runway(actual, fcst, budget, label) {
+  const W = 1040, H = 300, L = 56, T = 16, B = 28, R = 150, days = 31, today = actual.length;
+  const end = fcst[fcst.length - 1];
+  const { max, step } = niceScale(Math.max(budget, end) * 1.08);
+  const X = d => L + (d - 1) / (days - 1) * (W - L - R), Y = v => H - B - v / max * (H - T - B);
+  const over = end / budget > 1.02, col = over ? 'var(--bad)' : 'var(--accent)';
+  let s = axis(W, H, L, T, B, R, max, step);
+  [1, 8, 15, 22, 31].forEach(d => s += `<text x="${X(d)}" y="${H - 8}" text-anchor="${d === 31 ? 'end' : d === 1 ? 'start' : 'middle'}">Dec ${d}</text>`);
+  s += `<line x1="${L}" x2="${W - R + 10}" y1="${Y(budget)}" y2="${Y(budget)}" stroke="var(--ink)" stroke-width="1.5"/>`;
+  s += `<line x1="${X(today)}" x2="${X(today)}" y1="${T}" y2="${H - B}" stroke="var(--ink3)" stroke-dasharray="2 3"/><text x="${X(today) + 6}" y="${T + 8}">Today</text>`;
+  s += `<polyline points="${fcst.map((v, i) => X(today + i) + ',' + Y(v)).join(' ')}" fill="none" stroke="${col}" stroke-width="2.25" stroke-dasharray="6 5"/>`;
+  s += `<polyline points="${actual.map((v, i) => X(i + 1) + ',' + Y(v)).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2.75" stroke-linejoin="round"/>`;
+  s += `<circle cx="${X(today)}" cy="${Y(actual[today - 1])}" r="4.5" fill="var(--ink)"/><circle cx="${X(days)}" cy="${Y(end)}" r="4.5" fill="${col}"/>`;
+  let yb = Y(budget), yf = Y(end);
+  if (Math.abs(yb - yf) < 34) { if (yf <= yb) { yf = yb - 18; yb += 6; } else { yb -= 10; yf = yb + 34; } }
+  s += `<text class="lab" x="${W - R + 20}" y="${yb - 2}">Budget</text><text class="m lab" x="${W - R + 20}" y="${yb + 13}">${money(budget)}</text>`;
+  s += `<text class="lab" x="${W - R + 20}" y="${yf - 2}" style="fill:${col}">Expected</text><text class="m lab" x="${W - R + 20}" y="${yf + 13}" style="fill:${col}">${money(end)}</text>`;
+  const slot = (W - L - R) / (days - 1);
+  for (let d = 1; d <= days; d++) {
+    const past = d <= today, v = past ? actual[d - 1] : fcst[d - today];
+    s += `<rect class="hit" x="${X(d) - slot / 2}" y="${T}" width="${slot}" height="${H - T - B}" ${tipAttr('Dec ' + d, [[past ? 'Spent so far' : 'Expected', money(v)], ['Budget', money(budget)]])}/>`;
+  }
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${s}</svg>`;
+}
+// cumulative month series from 30 daily totals (Nov 10 to Dec 9) and the seats billed on the 1st
+function monthSeries(dayArr, seats) {
+  const dec = dayArr.slice(MTD), actual = [];
+  let c = seats;
+  dec.forEach(v => { c += v; actual.push(c); });
+  const wd = [], we = [];
+  dayArr.slice(16).forEach((v, j) => (weekend(DAYS[16 + j]) ? we : wd).push(v));
+  const a = avg(wd), b = avg(we), fcst = [c];
+  for (let d = dec.length + 1; d <= 31; d++) { c += weekend(new Date(Date.UTC(2026, 11, d))) ? b : a; fcst.push(c); }
+  return { actual, fcst };
+}
+function columns(vals, opts = {}) {
+  const W = 1040, H = 210, L = 56, T = 10, B = 26, R = 0;
+  const { max, step } = niceScale(Math.max(...vals) * 1.04);
+  const slot = (W - L) / vals.length, bw = Math.min(20, slot * .6), ph = H - T - B;
+  let s = axis(W, H, L, T, B, R, max, step);
+  vals.forEach((v, i) => {
+    const x = L + i * slot + (slot - bw) / 2, h = v / max * ph, d = DAYS[i], wk = weekend(d);
+    if (v > 0) s += `<rect x="${x}" y="${H - B - h}" width="${bw}" height="${h}" fill="var(--ink)" opacity="${wk ? .35 : 1}"/>`;
+    if (tickAt(i, vals.length)) s += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${dlabel(d)}</text>`;
+    s += `<rect class="hit" x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}" ${tipAttr(dlabel(d) + (wk ? ', weekend' : ''), [['Spent', money(v)]])}/>`;
   });
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Chart')}">${s}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Daily spending')}">${s}</svg>`;
 }
-function lines(series, labels, opts = {}) {
-  const W = opts.w || 1040, H = opts.h || 260, L = 46, T = 12, B = 26, R2 = 12;
-  const { max, step: ystep } = niceScale(Math.max(...series.flatMap(s => s.points)) * 1.02);
-  const step = (W - L - R2) / (labels.length - 1), ph = H - T - B;
-  const X = i => L + i * step, Y = v => H - B - v / max * ph;
-  let s = yAxis(W, H, L, T, B, max, kfmt, ystep);
+// several lines, the one that matters in the accent, the rest in grey, every line named at its end
+function lines(series, labels, label) {
+  const W = 1040, H = 280, L = 56, T = 12, B = 26, R = 170;
+  const { max, step: ystep } = niceScale(Math.max(...series.flatMap(s => s.points)) * 1.04);
+  const dx = (W - L - R) / (labels.length - 1), X = i => L + i * dx, Y = v => H - B - v / max * (H - T - B);
+  let s = axis(W, H, L, T, B, R, max, ystep);
   labels.forEach((l, i) => { if (tickAt(i, labels.length)) s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle">${l}</text>`; });
-  for (const se of series) {
-    s += `<polyline points="${se.points.map((v, i) => X(i) + ',' + Y(v)).join(' ')}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-    const last = se.points.length - 1;
-    s += `<circle cx="${X(last)}" cy="${Y(se.points[last])}" r="4" fill="${se.color}" stroke="var(--card)" stroke-width="2"/>`;
-  }
-  labels.forEach((l, i) => {
-    const ln = series.map(se => [se.name, money(se.points[i]), se.color]);
-    s += `<rect class="hit" x="${X(i) - step / 2}" y="${T}" width="${step}" height="${ph}" ${tipAttr(l, ln)}/>`;
+  [...series].reverse().forEach(se => {
+    const hot = se.hot;
+    s += `<polyline points="${se.points.map((v, i) => X(i) + ',' + Y(v)).join(' ')}" fill="none" stroke="${hot ? 'var(--accent)' : 'var(--ink3)'}" stroke-width="${hot ? 2.5 : 1.25}" stroke-linejoin="round" opacity="${hot ? 1 : .75}"/>`;
   });
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Chart')}">${s}</svg>`;
+  let prev = -99;
+  [...series].sort((a, b) => Y(a.points[a.points.length - 1]) - Y(b.points[b.points.length - 1])).forEach(se => {
+    let y = Math.max(Y(se.points[se.points.length - 1]), prev + 14); prev = y;
+    s += `<text x="${W - R + 10}" y="${y + 4}" ${se.hot ? 'class="lab" style="fill:var(--accent)"' : ''}>${esc(se.name)}</text>`;
+  });
+  labels.forEach((l, i) => {
+    s += `<rect class="hit" x="${X(i) - dx / 2}" y="${T}" width="${dx}" height="${H - T - B}" ${tipAttr(l, series.map(se => [se.name, money(se.points[i])]))}/>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${s}</svg>`;
 }
-function spark(points, w = 90, h = 26) {
+function spark(points, w = 96, h = 24) {
   const max = Math.max(...points, 1), step = w / (points.length - 1);
   const p = points.map((v, i) => (i * step).toFixed(1) + ',' + (h - 3 - v / max * (h - 6)).toFixed(1));
   const [lx, ly] = p[p.length - 1].split(',');
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="overflow:visible;display:block"><polyline points="${p.join(' ')}" fill="none" stroke="var(--text3)" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${lx}" cy="${ly}" r="2.5" fill="var(--accent)"/></svg>`;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="overflow:visible;display:block"><polyline points="${p.join(' ')}" fill="none" stroke="var(--ink3)" stroke-width="1.25" stroke-linejoin="round"/><circle cx="${lx}" cy="${ly}" r="2.5" fill="var(--ink)"/></svg>`;
 }
-const legend = items => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
-const tickAt = (j, n) => (j % 7 === 0 && j < n - 4) || j === n - 1;
-const toolRows = arr => DAYS.map((d, j) => ({ label: dlabel(d), sub: weekend(d) ? 'weekend' : '', tick: tickAt(j, DAYS.length), values: arr[j] }));
-function hbars(values, names, colors) {
+function ledger(values, names) {
   const tot = sum(values), max = Math.max(...values);
-  return values.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(({ v, k }) =>
-    `<div class="hbar"><div><span class="dot" style="background:${colors[k]}"></span>${names[k]}</div><div class="track"><i style="width:${(v / max * 100).toFixed(1)}%;background:${colors[k]}"></i></div><div class="num">${money(v)}</div><div class="num" style="color:var(--text2)">${pct(v / tot)}</div></div>`).join('');
+  return `<div class="ledger">` + values.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(({ v, k }) =>
+    `<div class="lr"><div>${names[k]}<div class="tk"><i style="width:${(v / max * 100).toFixed(1)}%"></i></div></div><div class="n r">${money(v)}</div><div class="n r">${pct(v / tot)}</div></div>`).join('') + `</div>`;
 }
 
-// ---------- pages ----------
-const head = (title, sub, right = '', crumb = '') => `<div class="head"><div>${crumb ? `<div class="crumb">${crumb}</div>` : ''}<h1 class="title">${title}</h1>${sub ? `<p class="subtitle">${sub}</p>` : ''}</div><div class="controls">${right}</div></div>`;
-const seg = (opts, on, label) => `<div class="seg" role="group" aria-label="${label}">${opts.map(o => `<button aria-pressed="${o === on}">${o}</button>`).join('')}</div>`;
-const stat = (label, value, ctx) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="ctx">${ctx}</div></div>`;
-const runsOut = () => {
-  if (ORG.forecast <= ORG.budget) return 'The budget lasts the month';
-  return 'Runs out before Dec 31';
-};
+// ---------- page furniture ----------
+const sec = (title, note, body, extra = '') => `<section class="sec"><div class="sechead"><h2>${title}</h2>${note ? `<span class="note">${note}</span>` : ''}${extra}</div>${body}</section>`;
+const page = (kicker, lede, sub, ctrl = '') => `<div class="top"><div>${kicker ? `<div class="kicker">${kicker}</div>` : ''}<h1 class="lede">${lede}</h1>${sub ? `<p class="lede-sub">${sub}</p>` : ''}</div><div class="ctrl">${ctrl}</div></div>`;
+const tabs = (opts, on, label) => `<div class="tabs" role="group" aria-label="${label}">${opts.map(o => `<button aria-pressed="${o === on}">${o}</button>`).join('')}</div>`;
+const btn = (t, c = '') => `<button class="btn ${c}">${t}</button>`;
+const who = (m, sub) => `<a href="#/person/${m.id}">${esc(m.name)}</a>${sub ? `<div class="sub">${sub}</div>` : ''}`;
+const strip = t => `<a class="strip sev-${sev(t.pace)}" href="#/team/${t.id}"><div class="nm">${t.name}<span>${t.n} people</span></div><div class="runcell">${runbar(t.mtd, t.forecast, t.budget)}</div><div class="n r">${pct(t.pace)}</div><div class="r dcell">${pacePhrase(t.forecast, t.budget)}</div></a>`;
+const barCell = (spent, fc, budget) => `<div class="bar-cell">${runbar(spent, fc, budget)}<span class="n">${pct(fc / budget)}</span></div>`;
 
 const PAGES = {
   overview() {
     const teams = [...TEAMS].sort((a, b) => b.pace - a.pace);
-    const over = teams.filter(t => t.pace > 1.02);
-    return head('Overview', 'December 2026, day 9 of 31', seg(['This month', 'Last month', 'Quarter'], 'This month', 'Period')) +
-    `<div class="grid c4">
-      ${stat('Spent this month', money(ORG.mtd), `of ${money(ORG.budget)} budget. Seats ${money(ORG.seats)}, usage ${money(ORG.mtdUsage)}`)}
-      ${stat('On pace for', money(ORG.forecast), `${pct(ORG.forecast / ORG.budget)} of budget. ${runsOut()}`)}
-      ${stat('Active people', ORG.active + ' <small>of ' + M.length + '</small>', 'Used at least one tool in the last 30 days')}
-      ${stat('Per active person', money(ORG.forecast / ORG.active), 'Expected this month, seats included')}
-    </div>
-    <div class="card mt">
-      <div class="cardhead"><h2>Spending, last 30 days</h2><span class="note">Usage only. Seats are billed on the 1st.</span></div>
-      ${legend(TOOLS.map(t => [t.name, t.color]))}
-      ${columns(toolRows(ORG.dayTool), { colors: TOOLS.map(t => t.color), names: TOOLS.map(t => t.name), label: 'Daily spending by tool, last 30 days' })}
-    </div>
-    <div class="grid c21 mt">
-      <div class="card">
-        <div class="cardhead"><h2>Teams</h2><a href="#/teams">All teams</a></div>
-        <table><thead><tr><th>Team</th><th>Expected against budget</th><th class="num">Expected</th><th class="num">Budget</th><th></th></tr></thead><tbody>
-        ${teams.slice(0, 7).map(t => `<tr class="link" data-go="#/team/${t.id}"><td>${t.name}</td><td><div class="cellmeter">${meter(t.pace)}<span class="tab">${pct(t.pace)}</span></div></td><td class="num">${money(t.forecast)}</td><td class="num">${money(t.budget)}</td><td>${paceStatus(t.pace)}</td></tr>`).join('')}
-        </tbody></table>
-      </div>
-      <div class="card">
-        <div class="cardhead"><h2>Needs attention</h2></div>
-        <div class="rows">
-          <div class="row"><div class="grow"><div><a href="#/requests">${REQUESTS.length} requests for more</a></div><div class="sub">${money(sum(REQUESTS.map(r => r.amount)))} asked in total</div></div><div style="display:flex">${REQUESTS.slice(0, 3).map(r => `<div style="margin-left:-6px;border:2px solid var(--card);border-radius:50%">${avatar(r.m)}</div>`).join('')}</div></div>
-          ${over.map(t => `<div class="row"><div class="grow"><div>${t.name} is on pace for ${pct(t.pace)} of budget</div><div class="sub">${money(t.forecast - t.budget)} over by Dec 31</div></div>${status('bad', '')}</div>`).join('')}
-          <div class="row"><div class="grow"><div>GitHub Copilot data is 2 days behind</div><div class="sub">GitHub publishes daily reports two days late</div></div>${status('warn', '')}</div>
-          <div class="row"><div class="grow"><div><a href="#/savings">${money(SAVINGS)} a month to save</a></div><div class="sub">${FINDINGS[0].title}, ${FINDINGS[1].title.toLowerCase()}, and ${FINDINGS.length - 2} more</div></div></div>
-        </div>
-      </div>
-    </div>
-    <div class="grid c2 mt">
-      <div class="card"><div class="cardhead"><h2>By tool this month</h2><span class="note">Usage</span></div>${hbars(ORG.mtdTool, TOOLS.map(t => t.name), TOOLS.map(t => t.color))}</div>
-      <div class="card"><div class="cardhead"><h2>Sources</h2><a href="#/settings">Manage</a></div><div class="rows">
-        ${SOURCES.slice(0, 5).map(s => `<div class="row"><div class="grow"><div>${s.name}</div><div class="sub">${s.last}</div></div>${status(s.state, s.stateText)}</div>`).join('')}
-      </div></div>
+    const over = teams.filter(t => t.pace > 1.02), tight = teams.filter(t => t.pace > .97 && t.pace <= 1.02);
+    const orgDay = ORG.dayTool.map(sum), ser = monthSeries(orgDay, ORG.seats);
+    const p = ORG.forecast / ORG.budget;
+    const sub = `${money(ORG.mtd)} spent so far, ${money(ORG.seats)} of it seats billed on the 1st. ` +
+      (over.length ? `${joinNames(over.map(t => t.name))} ${over.length > 1 ? 'are' : 'is'} on pace to go over their own budgets` : 'Every team is inside its budget') +
+      (tight.length ? `, and ${joinNames(tight.map(t => t.name))} ${tight.length > 1 ? 'are' : 'is'} close.` : '.');
+    return page('Overview · December 2026, day 9 of 31',
+      `Expected to finish December at ${num(money(ORG.forecast))}, ${num(pct(p))} of the ${num(money(ORG.budget))} budget.`, sub, tabs(['This month', 'Last month', 'Quarter'], 'This month', 'Period')) +
+    sec('Spending through the month', 'Solid is spent, dashed is expected at the current pace', runway(ser.actual, ser.fcst, ORG.budget, 'Spending through December against the budget')) +
+    sec('Teams', legendKey, `<div class="strips">${stripKey()}${teams.slice(0, 7).map(strip).join('')}</div>`, `<a href="#/teams">All ${TEAMS.length} teams</a>`) +
+    `<div class="cols">
+      ${sec('Spent by tool this month', 'Usage, seats not included', ledger(ORG.mtdTool, TOOLS.map(t => t.name)))}
+      ${sec('Needs a decision', '', `<div class="list">
+        <div class="it"><div class="grow"><a href="#/requests">${REQUESTS.length} requests for more</a><div class="s">${money(sum(REQUESTS.map(r => r.amount)))} asked in total</div></div></div>
+        ${over.map(t => `<div class="it bad"><div class="grow"><a href="#/team/${t.id}">${t.name} will pass its budget</a><div class="s">${money(t.forecast - t.budget)} over by Dec 31</div></div></div>`).join('')}
+        <div class="it warn"><div class="grow">GitHub Copilot data is 2 days behind<div class="s">GitHub publishes its daily reports two days late</div></div></div>
+        <div class="it"><div class="grow"><a href="#/savings">${money(SAVINGS)} a month to save</a><div class="s">${FINDINGS[0].title}, ${FINDINGS[1].title.toLowerCase()}, and ${FINDINGS.length - 2} more</div></div></div>
+      </div>`)}
     </div>`;
   },
 
   explore() {
     const top = [...TEAMS].sort((a, b) => b.d30 - a.d30).slice(0, 5);
-    const colors = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
     const rows = [...TEAMS].sort((a, b) => b.d30 - a.d30).map(t => {
       const per = t.members.map(m => m.d30).filter(v => v > 0);
-      return `<tr class="link" data-go="#/team/${t.id}"><td>${t.name}</td><td class="num">${money(t.d30)}</td><td class="num">${money(t.d30 / 30)}</td><td class="num">${money(quant(per, .5))}</td><td class="num">${money(quant(per, .9))}</td><td class="num">${per.length} of ${t.n}</td><td>${spark(t.day)}</td></tr>`;
+      return `<tr data-go="#/team/${t.id}"><td><a href="#/team/${t.id}">${t.name}</a></td><td class="n r">${money(t.d30)}</td><td class="n r">${money(t.d30 / 30)}</td><td class="n r">${money(quant(per, .5))}</td><td class="n r">${money(quant(per, .9))}</td><td class="n r">${per.length} of ${t.n}</td><td>${spark(t.day)}</td></tr>`;
     }).join('');
-    return head('Explore', 'Any measure, grouped any way, over any period', '<button class="btn">Save view</button><button class="btn">Export CSV</button>') +
-    `<div class="card" style="padding:14px 18px"><div class="controls">
-      <label>Measure ${seg(['Cost', 'Tokens', 'Requests', 'Cache hit rate'], 'Cost', 'Measure')}</label>
-      <label>Group by ${seg(['Team', 'Tool', 'Model', 'Person'], 'Team', 'Group by')}</label>
-      <label>Period ${seg(['7 days', '30 days', 'Month', 'Quarter'], '30 days', 'Period')}</label>
-    </div></div>
-    <div class="card mt">
-      <div class="cardhead"><h2>Daily cost, five largest teams</h2><span class="note">Nov 10 to Dec 9</span></div>
-      ${legend(top.map((t, k) => [t.name, colors[k]]))}
-      ${lines(top.map((t, k) => ({ name: t.name, color: colors[k], points: t.day })), DAYS.map(dlabel), { label: 'Daily cost of the five largest teams' })}
-    </div>
-    <div class="card mt">
-      <div class="cardhead"><h2>All teams</h2><span class="note">Last 30 days, per person among people who used a tool</span></div>
-      <table><thead><tr><th>Team</th><th class="num">Total</th><th class="num">Daily average</th><th class="num">Median person</th><th class="num">90th percentile</th><th class="num">Active</th><th>Trend</th></tr></thead><tbody>${rows}</tbody></table>
-    </div>`;
+    const lead = top[0], share = lead.d30 / ORG.d30;
+    return page('Explore', `${lead.name} is the largest spender, ${num(pct(share))} of the company over 30 days.`, 'Pick a measure, a grouping and a period. Every view can be saved or exported.', btn('Save view') + btn('Export CSV')) +
+    `<div class="sec"><div class="row-ctrl">
+      <div class="setting"><span class="lbl">Measure</span>${tabs(['Cost', 'Tokens', 'Requests', 'Cache hits'], 'Cost', 'Measure')}</div>
+      <div class="setting"><span class="lbl">Group by</span>${tabs(['Team', 'Tool', 'Model', 'Person'], 'Team', 'Group by')}</div>
+      <div class="setting"><span class="lbl">Period</span>${tabs(['7 days', '30 days', 'Month'], '30 days', 'Period')}</div>
+    </div></div>` +
+    sec('Daily cost, the five largest teams', 'Nov 10 to Dec 9', lines(top.map((t, k) => ({ name: t.name, hot: k === 0, points: t.day })), DAYS.map(dlabel), 'Daily cost of the five largest teams')) +
+    sec('All teams', 'Last 30 days. Median and 90th percentile are per person, among people who used a tool.', `<table><thead><tr><th>Team</th><th class="r">Total</th><th class="r">Per day</th><th class="r">Median person</th><th class="r">90th percentile</th><th class="r">Active</th><th>Trend</th></tr></thead><tbody>${rows}</tbody></table>`);
   },
 
   teams() {
-    const rows = [...TEAMS].sort((a, b) => b.pace - a.pace).map(t => `<tr class="link" data-go="#/team/${t.id}"><td>${t.name}</td><td>${t.dept}</td><td class="num">${t.n}</td><td class="num">${money(t.budget)}</td><td class="num">${money(t.mtd)}</td><td><div class="cellmeter">${meter(t.pace)}<span class="tab">${pct(t.pace)}</span></div></td><td>${paceStatus(t.pace)}</td></tr>`).join('');
-    return head('Teams', `${TEAMS.length} teams in 4 departments`, seg(['This month', 'Last month'], 'This month', 'Period')) +
-    `<div class="card"><table><thead><tr><th>Team</th><th>Department</th><th class="num">People</th><th class="num">Budget</th><th class="num">Spent</th><th>Expected against budget</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const over = TEAMS.filter(t => t.pace > 1.02).length;
+    let body = `<div class="note" style="margin-bottom:12px">${legendKey}</div>` + stripKey();
+    for (const d of Object.keys(DEPTS)) {
+      const ts = TEAMS.filter(t => t.dept === d).sort((a, b) => b.pace - a.pace);
+      const fc = sum(ts.map(t => t.forecast)), bu = sum(ts.map(t => t.budget));
+      body += `<div class="sechead" style="margin:26px 0 6px"><h2>${d} <span class="n quiet" style="font-weight:400">${DEPTS[d]}</span></h2><span class="note"><span class="n">${money(fc)}</span> of <span class="n">${money(bu)}</span> expected</span></div>${ts.map(strip).join('')}`;
+    }
+    return page('Teams · December 2026', `${over} of ${TEAMS.length} teams are on pace to pass their budget.`, 'Each team gets part of its department, each person part of their team. Open a team to change how it is shared.', tabs(['This month', 'Last month'], 'This month', 'Period')) +
+      `<section class="sec"><div class="strips">${body}</div></section>`;
   },
 
   team(id) {
     const t = TEAMS.find(x => x.id === id) || TEAMS[0];
     const ms = [...t.members].sort((a, b) => b.forecast / b.allow - a.forecast / a.allow);
     const reqs = REQUESTS.filter(r => r.m.team === t);
-    const topUps = sum(ms.map(m => Math.max(0, m.forecast - m.allow)));
-    return head(t.name, `${t.dept} department, ${t.n} people, cost center ${DEPTS[t.dept]}`, '<button class="btn">Edit policy</button>', '<a href="#/teams">Teams</a>') +
-    `<div class="grid c4">
-      ${stat('Budget', money(t.budget), `Seats ${money(t.seats)}, allowances ${money(sum(t.members.map(m => m.allow)))}, pool ${money(t.pool)}`)}
-      ${stat('Spent this month', money(t.mtd), `${pct(t.mtd / t.budget)} of budget on day 9`)}
-      ${stat('On pace for', money(t.forecast), `${pct(t.pace)} of budget`)}
-      ${stat('Pool left', money(Math.max(0, t.pool - Math.min(t.pool, topUps * .3))), 'For top ups and requests')}
-    </div>
-    <div class="card mt"><div class="cardhead"><h2>Spending, last 30 days</h2><span class="note">Usage</span></div>
-      ${legend(TOOLS.map(x => [x.name, x.color]))}
-      ${columns(toolRows(t.dayTool), { colors: TOOLS.map(x => x.color), names: TOOLS.map(x => x.name), label: 'Team daily spending by tool' })}
-    </div>
-    <div class="grid c21 mt">
-      <div class="card"><div class="cardhead"><h2>People</h2><span class="note">${t.policy === 'Adaptive' ? `Policy: adaptive, from each person's need, ${money(t.pool)} in the pool` : `Policy: pooled, ${money(t.base)} each, ${money(t.pool)} in the pool`}</span></div>
-        <table><thead><tr><th>Person</th><th class="num">Allowance</th><th class="num">Spent</th><th>Expected against allowance</th></tr></thead><tbody>
-        ${ms.slice(0, 10).map(m => `<tr class="link" data-go="#/person/${m.id}"><td>${who(m, m.role)}</td><td class="num">${money(m.allow)}</td><td class="num">${money(m.mtd)}</td><td><div class="cellmeter">${meter(m.forecast / m.allow)}<span class="tab">${pct(m.forecast / m.allow)}</span></div></td></tr>`).join('')}
-        </tbody></table>
-        <div style="margin-top:12px"><a href="#/people">All ${t.n} people</a></div>
-      </div>
-      <div class="card"><div class="cardhead"><h2>Requests</h2></div>
-        ${reqs.length ? `<div class="rows">${reqs.map(r => `<div class="row">${avatar(r.m)}<div class="grow"><div>${esc(r.m.name)}</div><div class="sub">${money(r.amount)} more, ${r.age.toLowerCase()}</div></div><a href="#/requests">Review</a></div>`).join('')}</div>` : '<p class="note">No open requests.</p>'}
-        <div class="cardhead" style="margin:22px 0 10px"><h2>Savings</h2></div>
-        <div class="rows">${FINDINGS.slice(2, 5).map(f => `<div class="row"><div class="grow"><div>${f.title}</div><div class="sub">${money(f.saving * t.d30 / ORG.d30)} a month in this team</div></div></div>`).join('')}</div>
+    const ser = monthSeries(t.day, t.seats);
+    const verdict = t.pace > 1.02 ? `will pass its ${num(money(t.budget))} budget by ${num(money(t.forecast - t.budget))}` : `is on pace for ${num(money(t.forecast))}, ${num(pct(t.pace))} of its ${num(money(t.budget))} budget`;
+    return page(`<a href="#/teams">Teams</a> · ${t.dept}`, `${t.name} ${verdict}.`,
+      `${t.n} people, cost center ${DEPTS[t.dept]}. The budget is ${money(t.seats)} of seats, ${money(sum(t.members.map(m => m.allow)))} of personal allowances and ${money(t.pool)} in a pool for top ups.`, btn('Edit policy')) +
+    sec('Spending through the month', `${money(t.mtd)} spent so far`, runway(ser.actual, ser.fcst, t.budget, t.name + ' spending through December')) +
+    `<div class="cols">
+      ${sec('People', t.policy === 'Adaptive' ? 'Adaptive: allowances follow each person\'s need' : `Pooled: ${money(t.base)} each`, `<table><thead><tr><th>Person</th><th class="r">Allowance</th><th class="r">Spent</th><th>Expected against allowance</th></tr></thead><tbody>
+        ${ms.slice(0, 10).map(m => `<tr data-go="#/person/${m.id}"><td>${who(m, m.role)}</td><td class="n r">${money(m.allow)}</td><td class="n r">${money(m.mtd)}</td><td>${barCell(m.mtd, m.forecast, m.allow)}</td></tr>`).join('')}
+        </tbody></table><div style="margin-top:12px"><a class="link" href="#/people">All ${t.n} people</a></div>`)}
+      <div>
+        ${sec('Requests', '', reqs.length ? `<div class="list">${reqs.map(r => `<div class="it"><div class="grow">${esc(r.m.name)}<div class="s">${money(r.amount)} more, ${r.age.toLowerCase()}</div></div><a class="link" href="#/requests">Review</a></div>`).join('')}</div>` : '<p class="note">No open requests.</p>')}
+        ${sec('Savings here', '', `<div class="list">${FINDINGS.slice(2, 5).map(f => `<div class="it"><div class="grow">${f.title}<div class="s">${money(f.saving * t.d30 / ORG.d30)} a month in this team</div></div></div>`).join('')}</div>`)}
       </div>
     </div>`;
   },
@@ -582,10 +574,11 @@ const PAGES = {
   people() {
     const ms = [...M].sort((a, b) => b.forecast / b.allow - a.forecast / a.allow).slice(0, 18);
     const main = m => TOOLS[m.byTool.indexOf(Math.max(...m.byTool))].name;
-    return head('People', `${M.length} people, ${ORG.active} active in the last 30 days`, `<div class="search">${icon('search')}Search people</div>`) +
-    `<div class="card"><table><thead><tr><th>Person</th><th>Team</th><th class="num">Allowance</th><th class="num">Spent</th><th>Expected against allowance</th><th>Main tool</th><th>Last 30 days</th></tr></thead><tbody>
-      ${ms.map(m => `<tr class="link" data-go="#/person/${m.id}"><td>${who(m)}</td><td>${m.team.name}</td><td class="num">${money(m.allow)}</td><td class="num">${money(m.mtd)}</td><td><div class="cellmeter">${meter(m.forecast / m.allow)}<span class="tab">${pct(m.forecast / m.allow)}</span></div></td><td>${main(m)}</td><td>${spark(m.day)}</td></tr>`).join('')}
-    </tbody></table></div>`;
+    const nOver = M.filter(m => m.forecast / m.allow > 1.02).length;
+    return page('People', `${num(nOver)} of ${M.length} people are on pace to pass their allowance.`, `${ORG.active} were active in the last 30 days. Showing the 18 closest to their limit.`, `<div class="search">Search people</div>`) +
+    sec('Closest to the limit first', '', `<table><thead><tr><th>Person</th><th>Team</th><th class="r">Allowance</th><th class="r">Spent</th><th>Expected against allowance</th><th>Main tool</th><th>Last 30 days</th></tr></thead><tbody>
+      ${ms.map(m => `<tr data-go="#/person/${m.id}"><td>${who(m)}</td><td>${m.team.name}</td><td class="n r">${money(m.allow)}</td><td class="n r">${money(m.mtd)}</td><td>${barCell(m.mtd, m.forecast, m.allow)}</td><td>${main(m)}</td><td>${spark(m.day)}</td></tr>`).join('')}
+    </tbody></table>`);
   },
 
   person(id) { return personPage(M.find(m => m.id === id) || REQUESTS[0].m, false); },
@@ -593,12 +586,12 @@ const PAGES = {
 
   budgets() {
     const depts = Object.keys(DEPTS);
-    const node = (lvl, name, budget, policy, fc) => `<div class="node l${lvl}"><div class="name">${name}</div><div class="num">${money(budget)}</div><div>${policy}</div><div class="cellmeter">${meter(fc / budget)}<span class="tab">${pct(fc / budget)}</span></div></div>`;
-    let tree = node(0, 'Kestrel Labs', ORG.budget, '<span class="badge">Reserve ' + money(ORG.reserve) + '</span>', ORG.forecast);
+    const node = (lvl, name, budget, tag, fc, mtd) => `<div class="node l${lvl}"><div>${name}</div><div class="n r">${money(budget)}</div><div class="tag ${tag.includes('Adaptive') ? 'on' : ''}">${tag}</div>${barCell(mtd, fc, budget)}</div>`;
+    let tree = node(0, 'Kestrel Labs', ORG.budget, 'Reserve ' + money(ORG.reserve), ORG.forecast, ORG.mtd);
     for (const d of depts) {
       const ts = TEAMS.filter(t => t.dept === d);
-      tree += node(1, d + ' <span class="badge">' + DEPTS[d] + '</span>', sum(ts.map(t => t.budget)), '', sum(ts.map(t => t.forecast)));
-      for (const t of ts) tree += node(2, `<a href="#/team/${t.id}">${t.name}</a>`, t.budget, `<span class="badge ${t.policy === 'Adaptive' ? 'accent' : ''}">${t.policy}</span>`, t.forecast);
+      tree += node(1, `${d}<span class="cc">${DEPTS[d]}</span>`, sum(ts.map(t => t.budget)), '', sum(ts.map(t => t.forecast)), sum(ts.map(t => t.mtd)));
+      for (const t of ts) tree += node(2, `<a href="#/team/${t.id}">${t.name}</a>`, t.budget, t.policy, t.forecast, t.mtd);
     }
     const t = TEAMS[0];
     const changes = t.members.filter(m => m.active).map(m => {
@@ -613,47 +606,41 @@ const PAGES = {
     const why = x => x.c > 0
       ? `Last four weeks point to ${money(x.m.forecast)} this month against ${money(x.m.allow)}${x.m.waste > .2 ? `, less ${pct(x.m.waste)} flagged as waste` : ', little of it flagged as waste'}.${x.capped ? ' One run moves an allowance by at most 35%.' : ''}`
       : `Last four weeks point to ${money(x.m.forecast)} against ${money(x.m.allow)}. The difference goes back to the pool, never below the ${money(Math.round(t.base * .5 / 5) * 5)} floor.`;
-    return head('Budgets', 'December 2026. Budgets nest: a team gets part of its department, a person part of their team.', '<button class="btn">Edit budgets</button>') +
-    `<div class="grid c21">
-      <div class="card"><div class="cardhead"><h2>Budget tree</h2><span class="note">Expected against budget</span></div>
-        <div class="tree">${tree}</div></div>
-      <div class="card"><div class="cardhead"><h2>Next allocation</h2><span class="badge accent">Platform</span></div>
-        <p class="note" style="margin:0 0 14px">Runs Monday. Moves ${money(sum(ups.map(x => x.c)))} to people who need it, ${money(-sum(downs.map(x => x.c)))} back to the pool. Each person sees why.</p>
-        ${[...ups, ...downs].map(x => `<div class="change"><div>${who(x.m)}</div><div class="delta ${x.c > 0 ? 'up' : 'down'}">${x.c > 0 ? '+' : '−'}${money(Math.abs(x.c))}</div><div class="why">${why(x)}</div></div>`).join('')}
-        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary">Apply now</button><button class="btn">Review each</button></div>
-      </div>
+    return page('Budgets · December 2026', `${num(money(ORG.budget))} is shared across ${TEAMS.length} teams, with ${num(money(ORG.reserve))} held back.`, 'Budgets nest: a team gets part of its department, a person part of their team.', btn('Edit budgets')) +
+    `<div class="cols">
+      ${sec('Budget tree', 'Expected against budget', `<div class="node l0" style="font-size:12.5px;font-weight:400;color:var(--ink3);border-top:0"><div></div><div class="r">Budget</div><div>Policy</div><div>Expected</div></div>${tree}`)}
+      ${sec('Next allocation: Platform', 'Runs Monday', `<p class="note" style="margin:0 0 6px">Moves ${money(sum(ups.map(x => x.c)))} to people who need it and ${money(-sum(downs.map(x => x.c)))} back to the pool. Each person sees why.</p>
+        ${[...ups, ...downs].map(x => `<div class="change"><div>${who(x.m)}</div><div class="dl ${x.c > 0 ? 'up' : ''}">${x.c > 0 ? '+' : '−'}${money(Math.abs(x.c))}</div><div class="why">${why(x)}</div></div>`).join('')}
+        <div style="display:flex;gap:8px;margin-top:16px">${btn('Apply now', 'primary')}${btn('Review each')}</div>`)}
     </div>`;
   },
 
   requests() {
     for (const t of TEAMS) t.poolLeft = Math.round(t.pool * .7);
-    return head('Requests', `${REQUESTS.length} people asked for more this month`, seg(['Open', 'Decided'], 'Open', 'Status')) +
-    `<div class="card">${REQUESTS.map(r => {
-      const m = r.m;
-      return `<div class="request"><div>${who(m, `${m.team.name}, ${r.age}`)}<p class="reason">${esc(r.reason)}</p>
-        <div class="facts"><span>Allowance <b>${money(m.allow)}</b></span><span>Spent <b>${money(m.mtd)}</b></span><span>On pace for <b>${money(m.forecast)}</b></span><span>Flagged as waste <b>${pct(m.waste)}</b></span><span>Team pool left <b>${money(m.team.poolLeft)}</b></span></div>
-        ${r.amount > m.team.poolLeft ? `<p class="note" style="margin:10px 0 0">${status('warn', 'More than the team pool.')} Approving in full takes ${money(r.amount - m.team.poolLeft)} from the ${m.team.dept} reserve. Approving ${money(Math.floor(m.team.poolLeft / 50) * 50)} stays inside the pool.</p>` : ''}</div>
-        <div class="ask"><span class="note">Asks for</span><b>${money(r.amount)}</b><div class="btns"><button class="btn">Deny</button><button class="btn">Approve part</button><button class="btn primary">Approve</button></div></div></div>`;
-    }).join('')}</div>`;
+    return page('Requests', `${num(REQUESTS.length)} people asked for more, ${num(money(sum(REQUESTS.map(r => r.amount))))} in total.`, 'Each request shows what the person has used, so the decision takes a minute.', tabs(['Open', 'Decided'], 'Open', 'Status')) +
+    `<section class="sec">${REQUESTS.map(r => {
+      const m = r.m, left = m.team.poolLeft;
+      return `<div class="request"><div><div class="nm">${esc(m.name)}<span>${m.team.name}, ${r.age}</span></div><p class="reason">${esc(r.reason)}</p>
+        <div class="facts"><div><span>Allowance</span><b>${money(m.allow)}</b></div><div><span>Spent</span><b>${money(m.mtd)}</b></div><div><span>On pace for</span><b>${money(m.forecast)}</b></div><div><span>Flagged as waste</span><b>${pct(m.waste)}</b></div><div><span>Team pool left</span><b>${money(left)}</b></div></div></div>
+        <div class="ask"><span>Asks for</span><b>${money(r.amount)}</b><div class="btns">${btn('Deny')}${btn('Approve part')}${btn('Approve', 'primary')}</div></div>
+        ${r.amount > left ? `<div class="over">${mark('warn', 'More than the team pool.')} Approving in full takes ${money(r.amount - left)} from the ${m.team.dept} reserve. Approving ${money(Math.floor(left / 50) * 50)} stays inside the pool.</div>` : ''}</div>`;
+    }).join('')}</section>`;
   },
 
   savings() {
-    return head('Savings', 'What the company pays for and gets nothing back', '') +
-    `<div class="grid c3">
-      ${stat('Possible savings', money(SAVINGS) + ' <small>a month</small>', `${pct(SAVINGS / ORG.forecast)} of this month's expected spend`)}
-      ${stat('Findings', FINDINGS.length, 'From usage, seats and session events')}
-      ${stat('Saved since October', money(2860), 'From 4 findings acted on')}
-    </div>
-    <div class="card mt">${FINDINGS.map(f => `<div class="finding"><div><h3>${f.title}</h3><p>${f.evidence}</p></div><div class="save"><b>${money(f.saving)}</b><span>a month</span></div>
-      <div class="actions"><button class="btn small primary">${f.action}</button><button class="btn small">Dismiss</button><span class="note" style="margin-left:auto;align-self:center">${f.scope}</span></div></div>`).join('')}</div>`;
+    return page('Savings', `${num(money(SAVINGS))} a month goes to things nobody uses.`, `${pct(SAVINGS / ORG.forecast)} of this month's expected spend, from ${FINDINGS.length} findings. ${money(2860)} already saved since October from 4 findings acted on.`) +
+    `<section class="sec" style="margin-top:36px">${FINDINGS.map((f, i) => `<div class="finding"><div class="rank">${String(i + 1).padStart(2, '0')}</div><div><h3>${f.title}</h3><p>${f.evidence}</p></div><div class="save"><b>${money(f.saving)}</b><span>a month</span></div>
+      <div class="act"><button class="link">${f.action}</button><button class="link" style="color:var(--ink3)">Dismiss</button><span class="scope">${f.scope}</span></div></div>`).join('')}</section>`;
   },
 
   settings() {
-    return head('Settings', 'Where the data comes from, who can see what', seg(['Sources', 'People and identities', 'Roles', 'Privacy', 'Audit log'], 'Sources', 'Section'), '') +
-    `<div class="card"><table><thead><tr><th>Source</th><th>How</th><th>Latest data</th><th>Can enforce</th><th>Documentation</th><th></th></tr></thead><tbody>
-      ${SOURCES.map(s => `<tr><td><div>${s.name}</div></td><td>${s.how}</td><td>${s.last}</td><td>${s.enforce}</td><td>${s.docs}</td><td>${status(s.state, s.stateText)}</td></tr>`).join('')}
-    </tbody></table></div>
-    <div class="card mt"><div class="privacy">${icon('lock')}<div>Prompts, code, tool inputs and outputs are never stored. The receiver keeps a short list of fields for each source and drops everything else before writing, including the prompts Gemini CLI sends by default.</div></div></div>`;
+    const late = SOURCES.filter(s => s.state !== 'ok');
+    return page('Settings', `${SOURCES.length - late.length} of ${SOURCES.length} sources are sending data.`, `${joinNames(late.map(s => s.name))} ${late.length > 1 ? 'need' : 'needs'} a look. Everything else was heard from within the last day.`, '') +
+    `<div class="sec" style="margin-top:28px;border-top:0;padding-top:0">${tabs(['Sources', 'People and identities', 'Roles', 'Privacy', 'Audit log'], 'Sources', 'Section')}</div>` +
+    `<section class="sec" style="margin-top:20px;border-top:0;padding-top:0"><table><thead><tr><th>Source</th><th>How</th><th>Latest data</th><th>Can enforce</th><th>Documentation</th><th>State</th></tr></thead><tbody>
+      ${SOURCES.map(s => `<tr><td>${s.name}</td><td>${s.how}</td><td>${s.last}</td><td>${s.enforce}</td><td>${s.docs}</td><td>${mark(s.state, s.stateText)}</td></tr>`).join('')}
+    </tbody></table></section>
+    <p class="privacy" style="margin-top:36px">Prompts, code, tool inputs and outputs are never stored. The receiver keeps a short list of fields for each source and drops everything else before writing, including the prompts Gemini CLI sends by default.</p>`;
   },
 };
 
@@ -672,42 +659,27 @@ const SOURCES = [
 const ME = TEAMS[0].members.filter(m => m.active && m.forecast / m.allow > .7 && m.forecast / m.allow < .95)[0] || TEAMS[0].members[3];
 
 function personPage(m, self) {
-  const t = m.team, ratio = m.forecast / m.allow;
-  const daysLeft = 22;
-  const left = Math.max(0, m.allow - m.mtd);
-  const rows = DAYS.map((d, j) => ({ label: dlabel(d), sub: weekend(d) ? 'weekend' : '', tick: tickAt(j, DAYS.length), values: [m.day[j]] }));
+  const t = m.team, ratio = m.forecast / m.allow, left = Math.max(0, m.allow - m.mtd);
   const sessions = Math.round(m.d30 / 4.2), edits = Math.round(m.d30 * 3.1), commits = Math.round(m.d30 / 9);
   const tips = [];
   if (m.byTool[0] > 0) tips.push('Most of your Claude Code requests are short. A smaller model answers them for a fifth of the cost.');
   if (m.waste > .15) tips.push('Several of your sessions retried a failing request many times. Stopping after two or three saves the rest.');
   tips.push('Coming back after a long pause rebuilds the cache. Finishing a task in one sitting keeps it.');
-  const title = self ? 'My usage' : esc(m.name);
-  const sub = self ? `${esc(m.name)}, ${t.name}` : `${t.name}, ${m.role}`;
-  return head(title, sub, self ? '<button class="btn primary">Ask for more</button>' : '<button class="btn">Set allowance</button>', self ? '' : '<a href="#/people">People</a>') +
-  `<div class="grid c21">
-    <div class="card hero">
-      <div class="label note">This month</div>
-      <div class="big">${money(m.mtd)} <small>of ${money(m.allow)}</small></div>
-      <div style="margin:14px 0 10px">${meter(m.mtd / m.allow, 'big')}</div>
-      <div class="note">${money(left)} left for ${daysLeft} days. At ${self ? 'your' : 'this'} pace, ${money(m.forecast)} by Dec 31 (${pct(ratio)} of the allowance).</div>
-    </div>
-    <div class="card"><div class="cardhead"><h2>Last change</h2></div>
-      ${t.policy === 'Adaptive'
-        ? `<p style="margin:0 0 8px;font-size:14px">Allowance set to ${money(m.allow)} on Dec 7 by the weekly allocation.</p><p class="note" style="margin:0">${self ? 'Your' : 'The'} last four weeks, after removing usage flagged as waste, pointed to about this much. More comes from the team pool on request.</p>`
-        : `<p style="margin:0 0 8px;font-size:14px">Allowance set to ${money(m.allow)} on Dec 1 by the team policy.</p><p class="note" style="margin:0">Pooled policy: everyone in ${t.name} starts at ${money(t.base)}. More comes from the pool on request.</p>`}
-    </div>
+  const you = self ? 'You have' : esc(m.name) + ' has', your = self ? 'your' : 'the';
+  const lede = `${you} used ${num(money(m.mtd))} of ${your} ${num(money(m.allow))} allowance.`;
+  const sub = `${money(left)} left for 22 days. At this pace the month ends at ${money(m.forecast)}, ${pct(ratio)} of the allowance. ${self ? '' : `${t.name}, ${m.role}.`}`;
+  return page(self ? `My usage · ${esc(m.name)}, ${t.name}` : `<a href="#/people">People</a> · ${t.name}`, lede, sub, self ? btn('Ask for more', 'primary') : btn('Set allowance')) +
+  `<div style="margin-top:34px;max-width:720px">${runbar(m.mtd, m.forecast, m.allow, 'big')}<div class="note" style="margin-top:6px">Ink is spent so far, the tick is expected by Dec 31, the hairline is the allowance.</div></div>` +
+  sec('Daily spending', 'Last 30 days, all tools, weekends paler', columns(m.day, { label: 'Daily spending' })) +
+  `<div class="cols even">
+    ${sec('By tool', 'Last 30 days', ledger(m.byTool, TOOLS.map(x => x.name)))}
+    ${sec(self ? 'Spend less' : 'Work done', self ? 'From your own usage' : 'Last 30 days', self ? `<ul class="tips">${tips.map(x => `<li>${x}</li>`).join('')}</ul>` :
+      `<dl class="kv"><div><dt>Sessions</dt><dd class="n">${sessions}</dd></div><div><dt>Edits accepted</dt><dd class="n">${edits.toLocaleString('en-US')}</dd></div><div><dt>Commits by an agent</dt><dd class="n">${commits}</dd></div><div><dt>Flagged as waste</dt><dd class="n">${pct(m.waste)}</dd></div></dl>`)}
   </div>
-  <div class="card mt"><div class="cardhead"><h2>Daily spending</h2><span class="note">Last 30 days, all tools</span></div>
-    ${columns(rows, { colors: ['var(--s1)'], label: 'Daily spending' })}
-  </div>
-  <div class="grid c2 mt">
-    <div class="card"><div class="cardhead"><h2>By tool</h2><span class="note">Last 30 days</span></div>${hbars(m.byTool, TOOLS.map(x => x.name), TOOLS.map(x => x.color))}</div>
-    <div class="card"><div class="cardhead"><h2>${self ? 'Spend less' : 'Work done'}</h2><span class="note">${self ? 'From your own usage' : 'Last 30 days'}</span></div>
-      ${self ? `<ul class="tips">${tips.map(x => `<li>${x}</li>`).join('')}</ul>` :
-      `<div class="rows"><div class="row"><div class="grow">Sessions</div><div class="amount tab">${sessions}</div></div><div class="row"><div class="grow">Edits accepted</div><div class="amount tab">${edits.toLocaleString('en-US')}</div></div><div class="row"><div class="grow">Commits by an agent</div><div class="amount tab">${commits}</div></div><div class="row"><div class="grow">Flagged as waste</div><div class="amount tab">${pct(m.waste)}</div></div></div>`}
-    </div>
-  </div>
-  <div class="card mt"><div class="privacy">${icon('lock')}<div>${self ? 'Your manager sees exactly this page about you, and nothing more. No prompts or code are ever stored.' : `${esc(m.name.split(' ')[0])} sees this same page. Viewing it is recorded in the audit log.`}</div></div></div>`;
+  <p class="privacy" style="margin-top:36px">${self ? 'Your manager sees exactly this page about you, and nothing more. No prompts or code are ever stored.' : `${esc(m.name.split(' ')[0])} sees this same page. Viewing it is recorded in the audit log.`}</p>` +
+  sec(t.policy === 'Adaptive' ? 'How this allowance was set' : 'How this allowance was set', '', t.policy === 'Adaptive'
+    ? `<p style="margin:0;max-width:40em" class="note">Set to ${money(m.allow)} on Dec 7 by the weekly allocation, from the last four weeks with waste removed. More comes from the team pool on request.</p>`
+    : `<p style="margin:0;max-width:40em" class="note">Set to ${money(m.allow)} on Dec 1 by the pooled policy: everyone in ${t.name} starts at ${money(t.base)}. More comes from the pool on request.</p>`);
 }
 
 // ---------- shell ----------
@@ -718,29 +690,29 @@ const NAV = [
 ];
 function renderNav(cur) {
   document.getElementById('nav').innerHTML = NAV.map(([g, items]) => (g ? `<div class="navgroup">${g}</div>` : '') +
-    items.map(([id, label, count]) => `<a class="nav" href="#/${id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(id)}${label}${count ? `<span class="count">${count}</span>` : ''}</a>`).join('')).join('');
+    items.map(([id, label, count]) => `<a class="nav" href="#/${id}" ${cur === id ? 'aria-current="page"' : ''}>${label}${count ? `<span class="count">${count}</span>` : ''}</a>`).join('')).join('');
 }
 function route() {
-  const [, page = 'overview', arg] = (location.hash || '#/overview').split('/');
-  const fn = PAGES[page] || PAGES.overview;
-  const navId = page === 'team' ? 'teams' : page === 'person' ? 'people' : page;
+  const [, pg = 'overview', arg] = (location.hash || '#/overview').split('/');
+  const fn = PAGES[pg] || PAGES.overview;
+  const navId = pg === 'team' ? 'teams' : pg === 'person' ? 'people' : pg;
   renderNav(navId);
   document.getElementById('main').innerHTML = fn(arg);
-  document.title = 'AI Budget Control Tower: ' + (page[0].toUpperCase() + page.slice(1));
+  document.title = 'AI Budget Control Tower: ' + (pg[0].toUpperCase() + pg.slice(1));
   window.scrollTo(0, 0);
 }
 document.addEventListener('click', e => {
   const tr = e.target.closest('[data-go]');
   if (tr && !e.target.closest('a')) location.hash = tr.dataset.go;
-  const b = e.target.closest('.seg button');
-  if (b && !b.closest('#theme')) b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  const b = e.target.closest('.tabs button');
+  if (b) b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
 });
 const tip = document.getElementById('tip');
 document.addEventListener('mouseover', e => {
   const el = e.target.closest('[data-tip]');
   if (!el) { tip.classList.remove('on'); return; }
   const d = JSON.parse(el.dataset.tip);
-  tip.innerHTML = `<div class="t">${esc(d.title)}</div>` + d.lines.map(([n, v, c]) => `<div class="l"><span>${c ? `<i style="background:${c}"></i>` : ''}${esc(n)}</span><b>${esc(v)}</b></div>`).join('');
+  tip.innerHTML = `<div class="t">${esc(d.title)}</div>` + d.lines.map(([n, v]) => `<div class="l"><span>${esc(n)}</span><b>${esc(v)}</b></div>`).join('');
   const r = el.getBoundingClientRect();
   const x = Math.min(window.innerWidth - tip.offsetWidth - 12, r.right + 8);
   tip.style.left = (x < r.right ? r.left - tip.offsetWidth - 8 : x) + 'px';
