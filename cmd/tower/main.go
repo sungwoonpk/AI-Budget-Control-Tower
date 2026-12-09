@@ -113,9 +113,10 @@ func seed(ctx context.Context, args []string, getenv func(string) string, stdout
 	fs.StringVar(&cfg.Slug, "slug", cfg.Slug, "organization slug")
 	fs.StringVar(&cfg.Name, "name", cfg.Name, "organization name")
 	fs.StringVar(&cfg.Domain, "domain", cfg.Domain, "email domain of the simulated people")
+	ifMissing := fs.Bool("if-missing", false, "do nothing when the organization already exists")
 	asOf := fs.String("as-of", cfg.AsOf.Format("2006-01-02"), "the company's today, as YYYY-MM-DD")
 	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w (flags: -seed -people -slug -name -domain -as-of)", err)
+		return fmt.Errorf("%w (flags: -seed -people -slug -name -domain -as-of -if-missing)", err)
 	}
 	day, err := time.Parse("2006-01-02", *asOf)
 	if err != nil {
@@ -133,6 +134,14 @@ func seed(ctx context.Context, args []string, getenv func(string) string, stdout
 	defer d.Close()
 	if err := d.Migrate(ctx); err != nil {
 		return err
+	}
+	if *ifMissing {
+		if existing, err := org.OrganizationBySlug(ctx, d, cfg.Slug); err == nil {
+			fmt.Fprintf(stdout, "%s (%s) already exists; nothing to do\n", existing.Name, existing.Slug)
+			return nil
+		} else if !errors.Is(err, org.ErrNotFound) {
+			return err
+		}
 	}
 	o, err := sim.Load(ctx, d, company)
 	if err != nil {
@@ -251,7 +260,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stder
 func discoverOIDC(ctx context.Context, cfg config.Config, logger *slog.Logger) (*auth.OIDC, error) {
 	var lastErr error
 	for attempt := 1; attempt <= 30; attempt++ {
-		o, err := auth.NewOIDC(ctx, auth.OIDCConfig{Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID,
+		o, err := auth.NewOIDC(ctx, auth.OIDCConfig{Issuer: cfg.OIDCIssuer, DiscoveryURL: cfg.OIDCDiscoveryURL, ClientID: cfg.OIDCClientID,
 			ClientSecret: cfg.OIDCClientSecret, RedirectURL: cfg.BaseURL + "/auth/oidc/callback", Secret: []byte(cfg.Secret)}, nil)
 		if err == nil {
 			return o, nil

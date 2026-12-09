@@ -135,3 +135,22 @@ func TestOIDCRefusals(t *testing.T) {
 		}
 	})
 }
+
+func TestOIDCDiscoversThroughAnotherAddress(t *testing.T) {
+	f := testidp.New(t)
+	// The provider answers on 127.0.0.1; fetch its configuration through "localhost" while the issuer stays as it is.
+	other := strings.Replace(f.URL(), "127.0.0.1", "localhost", 1)
+	if other == f.URL() {
+		t.Skip("the test server is not on 127.0.0.1")
+	}
+	o, err := auth.NewOIDC(context.Background(), auth.OIDCConfig{Issuer: f.URL(), DiscoveryURL: other, ClientID: testidp.ClientID,
+		ClientSecret: testidp.ClientSecret, RedirectURL: "http://tower.test/cb", Secret: []byte("0123456789abcdef0123456789abcdef")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	redirect, cookie, _ := o.Start()
+	code, state := f.Authorize(t, redirect)
+	if _, err := o.Finish(context.Background(), cookie, state, code); err != nil {
+		t.Errorf("sign-in through a separate discovery address: %v", err)
+	}
+}

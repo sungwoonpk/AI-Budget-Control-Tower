@@ -26,7 +26,10 @@ type Config struct {
 	// for a developer's own machine.
 	DevLogMail bool
 
-	OIDCIssuer       string
+	OIDCIssuer string
+	// OIDCDiscoveryURL is where the server fetches the provider's configuration when that is not the issuer's
+	// address (a container network). Optional.
+	OIDCDiscoveryURL string
 	OIDCClientID     string
 	OIDCClientSecret string
 }
@@ -43,6 +46,7 @@ func Load(getenv func(string) string) (Config, error) {
 		MailFrom:         orDefault(getenv("TOWER_MAIL_FROM"), "tower@localhost"),
 		DevLogMail:       getenv("TOWER_DEV_LOG_MAIL") == "1",
 		OIDCIssuer:       getenv("TOWER_OIDC_ISSUER"),
+		OIDCDiscoveryURL: getenv("TOWER_OIDC_DISCOVERY_URL"),
 		OIDCClientID:     getenv("TOWER_OIDC_CLIENT_ID"),
 		OIDCClientSecret: getenv("TOWER_OIDC_CLIENT_SECRET"),
 	}

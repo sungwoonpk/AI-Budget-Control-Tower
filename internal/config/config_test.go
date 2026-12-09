@@ -56,6 +56,10 @@ func TestLoadRefusesBrokenConfigs(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	// A discovery URL is optional and does not by itself turn single sign-on on.
+	if c, err := Load(env(with(map[string]string{"TOWER_OIDC_DISCOVERY_URL": "http://keycloak:8080/realms/tower"}))); err != nil || c.OIDCEnabled() {
+		t.Errorf("discovery url alone: %+v %v", c, err)
+	}
 	// Dev log mail alone is fine.
 	if _, err := Load(env(with(map[string]string{"TOWER_SMTP_ADDR": "", "TOWER_DEV_LOG_MAIL": "1"}))); err != nil {
 		t.Errorf("dev log mail: %v", err)

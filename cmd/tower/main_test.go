@@ -60,6 +60,9 @@ func TestSeedThenVerify(t *testing.T) {
 	if code, _, e := run0([]string{"seed", "-people", "60", "-slug", "demo"}, env); code != 1 {
 		t.Errorf("seeding the same slug twice: %d %q", code, e)
 	}
+	if code, out, e := run0([]string{"seed", "-people", "60", "-slug", "demo", "-if-missing"}, env); code != 0 || !strings.Contains(out, "already exists") {
+		t.Errorf("seeding with -if-missing: %d %q %q", code, out, e)
+	}
 	code, out, e = run0([]string{"audit-verify", "-org", "demo"}, env)
 	if code != 0 || !strings.Contains(out, "intact") {
 		t.Errorf("verify: %d %q %q", code, out, e)

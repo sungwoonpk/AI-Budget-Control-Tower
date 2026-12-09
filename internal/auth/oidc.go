@@ -17,7 +17,11 @@ import (
 
 // OIDCConfig describes one identity provider (Keycloak in the local stack).
 type OIDCConfig struct {
-	Issuer       string
+	Issuer string
+	// DiscoveryURL is where to fetch the provider's configuration when that differs from the issuer's own address.
+	// In the local stack the browser reaches Keycloak at localhost:8081 and the server at keycloak:8080; the issuer
+	// in every token is the first, and the server discovers through the second. Empty means use the issuer.
+	DiscoveryURL string
 	ClientID     string
 	ClientSecret string
 	RedirectURL  string
@@ -41,9 +45,15 @@ func NewOIDC(ctx context.Context, c OIDCConfig, now func() time.Time) (*OIDC, er
 	if len(c.Secret) < 32 {
 		return nil, errors.New("auth: the OIDC state secret must be at least 32 bytes")
 	}
-	provider, err := oidc.NewProvider(ctx, c.Issuer)
+	discover := c.Issuer
+	if c.DiscoveryURL != "" {
+		// The configuration document names the issuer; accept that it is not the address we fetched it from.
+		ctx = oidc.InsecureIssuerURLContext(ctx, c.Issuer)
+		discover = c.DiscoveryURL
+	}
+	provider, err := oidc.NewProvider(ctx, discover)
 	if err != nil {
-		return nil, fmt.Errorf("auth: discover %s: %w", c.Issuer, err)
+		return nil, fmt.Errorf("auth: discover %s: %w", discover, err)
 	}
 	if now == nil {
 		now = time.Now
