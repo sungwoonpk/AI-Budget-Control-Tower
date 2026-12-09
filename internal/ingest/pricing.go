@@ -3,6 +3,8 @@ package ingest
 import (
 	"context"
 	"math/big"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -70,6 +72,25 @@ func (b *PriceBook) Cost(r Record) (micros int64, ok bool) {
 		return 0, false
 	}
 	return sum.Int64(), true
+}
+
+// PriceEntry is one model's price in a listing.
+type PriceEntry struct {
+	Model              string `json:"model"`
+	InputMicrosPerMtok int64  `json:"input_micros_per_mtok"`
+	OutputMicros       int64  `json:"output_micros_per_mtok"`
+	CacheReadMicros    int64  `json:"cache_read_micros_per_mtok"`
+	CacheWriteMicros   int64  `json:"cache_write_micros_per_mtok"`
+}
+
+// Entries lists the prices by model name.
+func (b *PriceBook) Entries() []PriceEntry {
+	out := make([]PriceEntry, 0, len(b.prices))
+	for m, p := range b.prices {
+		out = append(out, PriceEntry{m, p.Input, p.Output, p.CacheRead, p.CacheWrite})
+	}
+	slices.SortFunc(out, func(a, b PriceEntry) int { return strings.Compare(a.Model, b.Model) })
+	return out
 }
 
 // Models lists the models that have a price.

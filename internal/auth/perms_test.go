@@ -20,11 +20,11 @@ func TestPermissionsByRole(t *testing.T) {
 	}{
 		{"plain member", id(), map[Permission]bool{UnitsRead: true}},
 		{"owner", id(wide(org.RoleOwner)), map[Permission]bool{UnitsRead: true, UnitsWrite: true, DirectoryRead: true,
-			DirectoryWrite: true, RolesWrite: true, SeatsRead: true, SeatsWrite: true, AuditRead: true}},
+			DirectoryWrite: true, RolesWrite: true, SeatsRead: true, SeatsWrite: true, AuditRead: true, IngestRead: true, IngestWrite: true}},
 		{"admin", id(wide(org.RoleAdmin)), map[Permission]bool{UnitsRead: true, UnitsWrite: true, DirectoryRead: true,
-			DirectoryWrite: true, RolesWrite: true, SeatsRead: true, SeatsWrite: true, AuditRead: true}},
+			DirectoryWrite: true, RolesWrite: true, SeatsRead: true, SeatsWrite: true, AuditRead: true, IngestRead: true, IngestWrite: true}},
 		{"manager", id(scoped(org.RoleManager, "u1")), map[Permission]bool{UnitsRead: true, DirectoryRead: true, SeatsRead: true}},
-		{"finance", id(wide(org.RoleFinance)), map[Permission]bool{UnitsRead: true}},
+		{"finance", id(wide(org.RoleFinance)), map[Permission]bool{UnitsRead: true, IngestRead: true}},
 	}
 	for _, c := range cases {
 		for _, p := range all {

@@ -168,3 +168,30 @@ func Authenticate(ctx context.Context, d *db.DB, token string) (orgID string, sr
 	}
 	return orgID, src, nil
 }
+
+// ToolStatus is a tool as one organization sees it.
+type ToolStatus struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Enabled     bool   `json:"enabled"`
+	UsageSource string `json:"usage_source"`
+}
+
+// ListTools returns every tool the product knows, with whether the organization has enabled it.
+func ListTools(ctx context.Context, tx pgx.Tx) ([]ToolStatus, error) {
+	rows, err := tx.Query(ctx, `SELECT t.id, t.name, ot.tool_id IS NOT NULL, COALESCE(ot.usage_source, 'events')
+		FROM tools t LEFT JOIN org_tools ot ON ot.tool_id = t.id ORDER BY t.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ToolStatus{}
+	for rows.Next() {
+		var t ToolStatus
+		if err := rows.Scan(&t.ID, &t.Name, &t.Enabled, &t.UsageSource); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
