@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Budget Control Tower: design</title>
+<style>
+:root {
+  color-scheme: light;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --page: #f5f5f7; --card: #ffffff; --raised: #ffffff;
+  --fill: rgba(118,118,128,.12); --fill2: rgba(118,118,128,.07);
+  --text: #1d1d1f; --text2: #6e6e73; --text3: #86868b;
+  --sep: rgba(0,0,0,.08); --grid: #ececf0; --axis: #c7c7cc;
+  --accent: #0071e3; --accent-text: #0066cc; --on-accent: #ffffff; --wash: rgba(0,113,227,.08);
+  --green: #34c759; --green-text: #248a3d; --orange: #ff9500; --orange-text: #c93400; --red: #ff3b30; --red-text: #d70015;
+  --sidebar: rgba(242,242,245,.78); --shadow: 0 1px 2px rgba(0,0,0,.04), 0 0 0 .5px rgba(0,0,0,.06);
+  --seg-on: #ffffff; --seg-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04);
+  --tip: rgba(255,255,255,.94);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #000000; --card: #1c1c1e; --raised: #2c2c2e;
+  --fill: rgba(118,118,128,.24); --fill2: rgba(118,118,128,.14);
+  --text: #f5f5f7; --text2: #a1a1a6; --text3: #8e8e93;
+  --sep: rgba(255,255,255,.1); --grid: #2c2c2e; --axis: #48484a;
+  --accent: #0a84ff; --accent-text: #409cff; --on-accent: #ffffff; --wash: rgba(10,132,255,.16);
+  --green: #30d158; --green-text: #30d158; --orange: #ff9f0a; --orange-text: #ff9f0a; --red: #ff453a; --red-text: #ff6961;
+  --sidebar: rgba(28,28,30,.74); --shadow: 0 0 0 .5px rgba(255,255,255,.09);
+  --seg-on: #636366; --seg-shadow: none;
+  --tip: rgba(44,44,46,.94);
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--text); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; letter-spacing: -.005em; }
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button { font: inherit; }
+.num, td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
+.tab { font-variant-numeric: tabular-nums; }
+
+.app { display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; overflow: auto; background: var(--sidebar); backdrop-filter: saturate(180%) blur(24px); -webkit-backdrop-filter: saturate(180%) blur(24px); border-right: .5px solid var(--sep); padding: 16px 12px; display: flex; flex-direction: column; }
+.org { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; }
+.org .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(160deg, #2a8bf2, #0060df); display: grid; place-items: center; color: #fff; }
+.org b { display: block; font-size: 14px; font-weight: 600; }
+.org span { font-size: 12px; color: var(--text2); }
+.navgroup { margin: 10px 0 2px; padding: 0 10px; font-size: 11px; font-weight: 600; color: var(--text3); }
+.nav { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; color: var(--text); font-size: 14px; }
+.nav:hover { background: var(--fill2); text-decoration: none; }
+.nav svg { width: 18px; height: 18px; color: var(--accent); flex: none; }
+.nav[aria-current="page"] { background: var(--fill); font-weight: 600; }
+.nav .count { margin-left: auto; font-size: 12px; color: var(--text2); font-weight: 500; }
+.sidebar .spacer { flex: 1; }
+.demo { margin: 10px 8px; padding: 10px 12px; border-radius: 10px; background: var(--fill2); font-size: 12px; color: var(--text2); line-height: 1.4; }
+.demo b { color: var(--text); font-weight: 600; }
+.theme { margin: 4px 8px 0; }
+
+.main { padding: 34px 48px 72px; width: 100%; max-width: 1200px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.title { font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -.022em; margin: 0; }
+.subtitle { color: var(--text2); margin: 6px 0 0; font-size: 15px; }
+.crumb { font-size: 13px; color: var(--text2); margin-bottom: 6px; }
+
+.grid { display: grid; gap: 16px; }
+.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.c21 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.mt { margin-top: 16px; }
+.card { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 20px 22px; min-width: 0; }
+.card h2 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+.card .cardhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.card .note { font-size: 13px; color: var(--text2); }
+
+.stat .label { font-size: 13px; color: var(--text2); font-weight: 500; }
+.stat .value { font-size: 30px; font-weight: 600; letter-spacing: -.02em; margin: 6px 0 2px; }
+.stat .value small { font-size: 17px; font-weight: 500; color: var(--text2); letter-spacing: 0; }
+.stat .ctx { font-size: 13px; color: var(--text2); }
+
+.meter { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.meter.warn > i { background: var(--orange); }
+.meter.over > i { background: var(--red); }
+.meter.big { height: 10px; border-radius: 5px; }
+.meter.big > i { border-radius: 5px; }
+
+.status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.status svg { width: 14px; height: 14px; }
+.status.ok { color: var(--green-text); }
+.status.warn { color: var(--orange-text); }
+.status.bad { color: var(--red-text); }
+.status.off { color: var(--text2); }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--text2); white-space: nowrap; }
+.badge.accent { background: var(--wash); color: var(--accent-text); }
+
+.btn { appearance: none; border: 0; border-radius: 980px; padding: 7px 16px; font-size: 14px; font-weight: 500; background: var(--fill); color: var(--accent-text); cursor: pointer; white-space: nowrap; }
+.btn:hover { filter: brightness(.97); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.small { padding: 4px 12px; font-size: 13px; }
+.btn:focus-visible, .seg button:focus-visible, .nav:focus-visible { outline: 3px solid var(--wash); outline-offset: 1px; }
+
+.seg { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 4px 13px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--seg-on); box-shadow: var(--seg-shadow); }
+.controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.controls label { font-size: 13px; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+
+.search { display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 9px; padding: 6px 10px; width: 260px; color: var(--text3); font-size: 14px; }
+.search svg { width: 15px; height: 15px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { font-size: 12px; font-weight: 600; color: var(--text2); text-align: left; padding: 0 10px 8px; white-space: nowrap; }
+td { padding: 10px; border-top: .5px solid var(--sep); vertical-align: middle; }
+th:first-child, td:first-child { padding-left: 0; }
+th:last-child, td:last-child { padding-right: 0; }
+tr.link { cursor: pointer; }
+tr.link:hover td { background: var(--fill2); }
+.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; flex: none; }
+.who .sub { font-size: 12px; color: var(--text2); }
+.cellmeter { display: flex; align-items: center; gap: 10px; }
+.cellmeter .meter { flex: 1; min-width: 60px; }
+.cellmeter span { width: 44px; text-align: right; font-size: 13px; }
+
+.rows > .row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: .5px solid var(--sep); }
+.rows > .row:first-child { border-top: 0; padding-top: 0; }
+.rows .grow { flex: 1; min-width: 0; }
+.rows .sub { font-size: 13px; color: var(--text2); }
+.rows .amount { font-weight: 600; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text2); margin-bottom: 10px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+svg.chart { display: block; width: 100%; height: auto; overflow: visible; }
+svg.chart text { font-family: var(--font); font-size: 11px; fill: var(--text2); }
+.hit { fill: transparent; cursor: default; }
+.hit:hover { fill: var(--fill2); }
+
+.hbar { display: grid; grid-template-columns: 130px 1fr 76px 44px; align-items: center; gap: 12px; font-size: 14px; padding: 7px 0; }
+.hbar .track { height: 10px; border-radius: 5px; background: var(--fill2); overflow: hidden; }
+.hbar .track i { display: block; height: 100%; border-radius: 0 5px 5px 0; }
+.hbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+
+.finding { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; padding: 16px 0; border-top: .5px solid var(--sep); }
+.finding:first-child { border-top: 0; padding-top: 0; }
+.finding h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.finding p { margin: 0; font-size: 14px; color: var(--text2); }
+.finding .save { text-align: right; }
+.finding .save b { font-size: 20px; font-weight: 600; display: block; }
+.finding .save span { font-size: 12px; color: var(--text2); }
+.finding .actions { display: flex; gap: 8px; grid-column: 1 / -1; margin-top: 4px; }
+
+.tree .node { display: grid; grid-template-columns: 1fr 120px 150px 120px; align-items: center; gap: 12px; padding: 10px 0; border-top: .5px solid var(--sep); font-size: 14px; }
+.tree .node:first-child { border-top: 0; }
+.tree .l1 { padding-left: 22px; } .tree .l2 { padding-left: 44px; }
+.tree .name { font-weight: 500; }
+.tree .l0 .name { font-weight: 600; }
+
+.change { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 2px 16px; padding: 12px 0; border-top: .5px solid var(--sep); }
+.change:first-of-type { border-top: 0; padding-top: 0; }
+.change .why { grid-column: 1 / -1; font-size: 13px; color: var(--text2); }
+.change .delta { text-align: right; font-weight: 600; }
+.up { color: var(--green-text); } .down { color: var(--text2); }
+
+.request { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; }
+.request + .request { border-top: .5px solid var(--sep); padding-top: 18px; margin-top: 18px; }
+.request .reason { font-size: 14px; margin: 8px 0 0; }
+.request .facts { display: flex; gap: 22px; font-size: 13px; color: var(--text2); margin-top: 10px; flex-wrap: wrap; }
+.request .facts b { color: var(--text); font-weight: 600; }
+.request .ask { text-align: right; }
+.request .ask b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+.request .ask .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+.hero { padding: 26px 28px; }
+.hero .big { font-size: 44px; font-weight: 600; letter-spacing: -.03em; }
+.hero .big small { font-size: 20px; color: var(--text2); font-weight: 500; letter-spacing: 0; }
+.tips li { margin: 0 0 10px; }
+.tips { padding-left: 18px; margin: 0; font-size: 14px; }
+.privacy { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text2); }
+.privacy svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--text3); }
+
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--tip); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.16), 0 0 0 .5px var(--sep); padding: 10px 12px; font-size: 12px; min-width: 160px; opacity: 0; transition: opacity .12s; }
+#tip.on { opacity: 1; }
+#tip .t { font-weight: 600; margin-bottom: 6px; font-size: 13px; }
+#tip .l { display: flex; justify-content: space-between; gap: 18px; color: var(--text2); line-height: 1.6; }
+#tip .l b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+#tip .l i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+#err { position: fixed; bottom: 12px; left: 12px; right: 12px; background: #d70015; color: #fff; padding: 10px; border-radius: 8px; display: none; font-size: 13px; z-index: 20; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="sidebar" aria-label="Main">
+    <div class="org">
+      <div class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v18M7 8h10M5 13h14M8 18h8"/></svg></div>
+      <div><b>Kestrel Labs</b><span>AI Budget Control Tower</span></div>
+    </div>
+    <div id="nav"></div>
+    <div class="spacer"></div>
+    <div class="demo"><b>Demo data.</b> A simulated company of 312 people. Every number on these pages is computed from it.</div>
+    <div class="theme"><div class="seg" role="group" aria-label="Appearance" id="theme"></div></div>
+  </nav>
+  <main class="main" id="main"></main>
+</div>
+<div id="tip" role="tooltip"></div>
+<div id="err"></div>
+<script>
+"use strict";
+window.onerror = (m, s, l) => { const e = document.getElementById('err'); e.style.display = 'block'; e.textContent = 'Error: ' + m + ' (line ' + l + ')'; };
+
+// ---------- a simulated company ----------
+function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(20261209);
+const normal = () => { let u = 0; while (!u) u = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * R()); };
+const sum = a => a.reduce((x, y) => x + y, 0);
+const avg = a => a.length ? sum(a) / a.length : 0;
+const quant = (a, q) => { const s = [...a].sort((x, y) => x - y); if (!s.length) return 0; const i = (s.length - 1) * q, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
+
+const TOOLS = [
+  { id: 'claude', name: 'Claude Code', w: .46, color: 'var(--s1)' },
+  { id: 'cursor', name: 'Cursor', w: .22, color: 'var(--s2)' },
+  { id: 'codex', name: 'Codex', w: .12, color: 'var(--s3)' },
+  { id: 'copilot', name: 'GitHub Copilot', w: .12, color: 'var(--s4)' },
+  { id: 'api', name: 'API keys', w: .08, color: 'var(--s5)' },
+];
+const SEAT = { cursor: 40, copilot: 39 };
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAYS = [...Array(30)].map((_, i) => new Date(Date.UTC(2026, 10, 10 + i)));
+const MTD = 21; // index of 1 December
+const weekend = d => d.getUTCDay() === 0 || d.getUTCDay() === 6;
+const dlabel = d => MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate();
+const REM = { wd: 0, we: 0 };
+for (let d = 10; d <= 31; d++) weekend(new Date(Date.UTC(2026, 11, d))) ? REM.we++ : REM.wd++;
+
+const DEPTS = { 'Core': 'CC-100', 'Product': 'CC-200', 'Data and ML': 'CC-300', 'Apps': 'CC-400' };
+const TEAMS = [
+  { id: 'platform', name: 'Platform', n: 40, dept: 'Core', f: 1.25 },
+  { id: 'infra', name: 'Infrastructure', n: 26, dept: 'Core', f: 1.0 },
+  { id: 'security', name: 'Security', n: 16, dept: 'Core', f: .7 },
+  { id: 'devex', name: 'Developer Experience', n: 20, dept: 'Core', f: 1.1 },
+  { id: 'payments', name: 'Payments', n: 28, dept: 'Product', f: 1.15 },
+  { id: 'growth', name: 'Growth', n: 22, dept: 'Product', f: .95 },
+  { id: 'search', name: 'Search', n: 24, dept: 'Product', f: 1.0 },
+  { id: 'data', name: 'Data', n: 38, dept: 'Data and ML', f: 1.2 },
+  { id: 'ml', name: 'ML', n: 36, dept: 'Data and ML', f: 1.5 },
+  { id: 'mobile', name: 'Mobile', n: 32, dept: 'Apps', f: .9 },
+  { id: 'design', name: 'Design Systems', n: 14, dept: 'Apps', f: .6 },
+  { id: 'support', name: 'Support Tools', n: 16, dept: 'Apps', f: .7 },
+];
+const FIRST = ['Ava','Liam','Maya','Noah','Zoe','Ethan','Priya','Mateo','Hana','Omar','Lucia','Kenji','Sofia','Daniel','Amara','Leo','Nina','Arjun','Chloe','Felix','Yuna','Samuel','Isla','Diego','Mei','Jonah','Elena','Ravi','Grace','Tomas','Aisha','Kai','Lena','Marcus','Sara','Ibrahim','Clara','Hugo','Riya','Owen'];
+const LAST = ['Chen','Patel','Kim','Garcia','Nguyen','Okafor','Rossi','Silva','Tanaka','Muller','Haddad','Novak','Jensen','Lopez','Ito','Cohen','Murphy','Singh','Ahmed','Larsen','Moreau','Santos','Weber','Ali','Kowalski','Brennan','Duarte','Fischer','Hughes','Iyer'];
+const HUES = ['#5e5ce6','#0a84ff','#30b0c7','#34c759','#ff9f0a','#ff6482','#bf5af2','#ac8e68'];
+
+const M = [];
+let idx = 0;
+for (const t of TEAMS) {
+  t.members = [];
+  for (let k = 0; k < t.n; k++, idx++) {
+    const i = idx;
+    const name = FIRST[i % 40] + ' ' + LAST[(Math.floor(i / 40) + i * 3) % 30];
+    const active = R() > .07;
+    const intensity = Math.exp(normal() * .7);
+    const start = R() < .05 ? 5 + Math.floor(R() * 20) : 0;
+    const seats = { cursor: R() < .68, copilot: R() < .58 };
+    const prefs = TOOLS.map(tl => tl.w * (.3 + 1.4 * R() ** 1.5));
+    if (!seats.cursor) prefs[1] = 0;
+    if (!seats.copilot) prefs[3] = 0;
+    if (seats.cursor && seats.copilot && R() < .35) prefs[3] *= .02;
+    const ps = sum(prefs), share = prefs.map(p => p / ps);
+    const waste = R() < .05 ? .36 + .12 * R() : .04 + .26 * R() ** 3;
+    const daily = DAYS.map((d, j) => {
+      if (!active || j < start || R() < .05) return TOOLS.map(() => 0);
+      const total = intensity * t.f * 6.4 * (weekend(d) ? .2 : 1) * (.6 + .8 * R());
+      return share.map(s => total * s);
+    });
+    const m = { id: 'm' + i, name, team: t, active, seats, daily, waste, hue: HUES[i % HUES.length], role: k === 0 ? 'Engineering manager' : 'Engineer' };
+    m.day = daily.map(v => sum(v));
+    m.mtd = sum(m.day.slice(MTD));
+    m.d30 = sum(m.day);
+    m.byTool = TOOLS.map((_, k2) => sum(daily.map(v => v[k2])));
+    const wd = [], we = [];
+    m.day.slice(16).forEach((v, j) => (weekend(DAYS[16 + j]) ? we : wd).push(v));
+    m.forecast = m.mtd + avg(wd) * REM.wd + avg(we) * REM.we;
+    M.push(m); t.members.push(m);
+  }
+}
+const ORG = { seats: 0, mtdUsage: 0, fcUsage: 0, d30: 0 };
+for (const t of TEAMS) {
+  t.seats = sum(t.members.map(m => (m.seats.cursor ? SEAT.cursor : 0) + (m.seats.copilot ? SEAT.copilot : 0)));
+  t.mtdUsage = sum(t.members.map(m => m.mtd));
+  t.fcUsage = sum(t.members.map(m => m.forecast));
+  t.d30 = sum(t.members.map(m => m.d30));
+  t.day = DAYS.map((_, j) => sum(t.members.map(m => m.day[j])));
+  t.dayTool = DAYS.map((_, j) => TOOLS.map((_, k) => sum(t.members.map(m => m.daily[j][k]))));
+  ORG.seats += t.seats; ORG.mtdUsage += t.mtdUsage; ORG.fcUsage += t.fcUsage; ORG.d30 += t.d30;
+}
+ORG.mtd = ORG.mtdUsage + ORG.seats;
+ORG.forecast = ORG.fcUsage + ORG.seats;
+ORG.budget = Math.round(ORG.forecast / .94 / 1000) * 1000;
+const ADAPTIVE = new Set(['platform', 'ml']);
+const RATIO = { payments: 1.12, growth: 1.03, ml: .97 };
+for (const t of TEAMS) t.raw = (t.fcUsage + t.seats) / (RATIO[t.id] || (.8 + .13 * R()));
+const reserveTarget = Math.round(ORG.budget * .03 / 100) * 100;
+const scale = (ORG.budget - reserveTarget) / sum(TEAMS.map(t => t.raw));
+for (const t of TEAMS) {
+  t.budget = Math.round(t.raw * scale / 100) * 100;
+  t.forecast = t.fcUsage + t.seats;
+  t.pace = t.forecast / t.budget;
+  t.mtd = t.mtdUsage + t.seats;
+  t.usageBudget = t.budget - t.seats;
+  t.base = Math.floor(t.usageBudget * .85 / t.n / 5) * 5;
+  t.policy = ADAPTIVE.has(t.id) ? 'Adaptive' : 'Pooled';
+  if (t.policy === 'Pooled') for (const m of t.members) m.allow = t.base;
+  else {
+    const w = t.members.map(m => Math.max(.01, m.d30 * (1 - m.waste)));
+    const sw = sum(w), floor = Math.round(t.base * .5 / 5) * 5, ceil = Math.round(t.base * 4 / 5) * 5;
+    t.members.forEach((m, k) => { m.allow = Math.min(ceil, Math.max(floor, Math.round(t.base * t.n * w[k] / sw / 5) * 5)); });
+  }
+  t.pool = t.usageBudget - sum(t.members.map(m => m.allow));
+}
+ORG.reserve = ORG.budget - sum(TEAMS.map(t => t.budget));
+ORG.dayTool = DAYS.map((_, j) => TOOLS.map((_, k) => sum(TEAMS.map(t => t.dayTool[j][k]))));
+ORG.byTool30 = TOOLS.map((_, k) => sum(ORG.dayTool.map(v => v[k])));
+ORG.mtdTool = TOOLS.map((_, k) => sum(ORG.dayTool.slice(MTD).map(v => v[k])));
+ORG.active = M.filter(m => m.d30 > 0).length;
+
+// Increase requests
+const REASONS = [
+  'Migrating a large service to a new API. Heavy refactors through next week.',
+  'On call this sprint, running agents on incident follow ups.',
+  'Rewriting our end to end test suite before the release.',
+  'Evaluating model changes, long agent sessions over an eval set.',
+  'New to this codebase and pairing with the agent a lot while I learn it.',
+];
+const REQUESTS = M.filter(m => m.active && m.d30 > 0).sort((a, b) => b.forecast / b.allow - a.forecast / a.allow).slice(0, 5)
+  .map((m, i) => ({ m, amount: Math.max(50, Math.ceil((m.forecast - m.allow) / 50) * 50), reason: REASONS[i], age: ['2 hours ago','5 hours ago','Yesterday','Yesterday','2 days ago'][i] }));
+
+// Savings findings
+const idleCursor = M.filter(m => m.seats.cursor && m.byTool[1] === 0).length;
+const idleCopilot = M.filter(m => m.seats.copilot && m.byTool[3] === 0).length;
+const overlap = M.filter(m => m.active && m.seats.cursor && m.seats.copilot && m.byTool[3] > 0 && m.byTool[3] / m.d30 < .03).length;
+const perMonth = x => x * 31 / 30;
+const FINDINGS = [
+  { title: 'Seats nobody used', saving: idleCursor * SEAT.cursor + idleCopilot * SEAT.copilot,
+    evidence: `${idleCursor} Cursor seats and ${idleCopilot} GitHub Copilot seats had no activity in 30 days.`, action: 'Review seats', scope: 'Organization' },
+  { title: 'Two tools for the same job', saving: overlap * SEAT.copilot,
+    evidence: `${overlap} people pay for Cursor and GitHub Copilot, and Copilot is under 3% of their use.`, action: 'Ask them', scope: 'Organization' },
+  { title: 'Largest model for small requests', saving: perMonth(ORG.byTool30[0] * .042),
+    evidence: 'Claude Code requests under 2,000 tokens ran on the largest model 61% of the time. A smaller model costs a fifth as much.', action: 'Set a default model', scope: 'Claude Code' },
+  { title: 'Cache rebuilt after pauses', saving: perMonth(ORG.byTool30[0] * .058),
+    evidence: 'In 4 teams, cache reads were 34% of input after a pause, against 71% across the company. The cache expires after a few idle minutes.', action: 'Share the tip', scope: 'Platform, Data, ML, Payments' },
+  { title: 'Retry loops', saving: perMonth(ORG.d30 * .012),
+    evidence: '23 sessions repeated failing requests more than 8 times before stopping.', action: 'See sessions', scope: '11 people' },
+  { title: 'Runaway sessions', saving: perMonth(ORG.d30 * .009),
+    evidence: '6 sessions cost more than $60 each, over 10 times the person\'s usual session.', action: 'See sessions', scope: '6 people' },
+].sort((a, b) => b.saving - a.saving);
+const SAVINGS = sum(FINDINGS.map(f => f.saving));
+
+// ---------- formatting ----------
+const money = (n, d = 0) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = n => Math.round(n * 100) + '%';
+const initials = n => n.split(' ').map(x => x[0]).join('');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ICON = {
+  overview: '<path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/>',
+  explore: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  teams: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15 14.2c3 0 6 1.6 6 4.8"/>',
+  people: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>',
+  budgets: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>',
+  requests: '<path d="M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"/>',
+  savings: '<path d="M5 19c8 0 14-6 14-14C11 5 5 11 5 19zM5 19l7-7"/>',
+  me: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.2c1.3-2 3.2-3 5.5-3s4.2 1 5.5 3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+  warn: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.01"/>',
+  off: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  lock: '<rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 018 0V10"/>',
+};
+const icon = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${ICON[n]}</svg>`;
+const status = (kind, text) => `<span class="status ${kind}">${icon(kind === 'ok' ? 'ok' : kind === 'off' ? 'off' : 'warn')}${text}</span>`;
+const paceStatus = p => p > 1.02 ? status('bad', 'Over budget') : p > .97 ? status('warn', 'Close to budget') : status('ok', 'On track');
+const meter = (v, cls = '') => `<div class="meter ${cls} ${v > 1.02 ? 'over' : v > .97 ? 'warn' : ''}"><i style="width:${Math.min(100, v * 100).toFixed(1)}%"></i></div>`;
+const avatar = m => `<div class="avatar" style="background:${m.hue}">${initials(m.name)}</div>`;
+const who = (m, sub) => `<div class="who">${avatar(m)}<div><div>${esc(m.name)}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>`;
+const tipAttr = (title, lines) => `data-tip="${esc(JSON.stringify({ title, lines }))}"`;
+
+// ---------- charts ----------
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p; return 10 * p; }
+function niceScale(v) {
+  const raw = v / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= raw);
+  return { max: Math.ceil(v / step) * step, step };
+}
+function yAxis(W, H, L, T, B, max, fmt, step) {
+  let s = '';
+  const n = Math.round(max / step);
+  for (let k = 0; k <= n; k++) {
+    const v = step * k, y = H - B - (H - T - B) * k / n;
+    if (k) s += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--grid)"/>`;
+    s += `<text x="${L - 8}" y="${y + 4}" text-anchor="end">${fmt(v)}</text>`;
+  }
+  return s + `<line x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--axis)"/>`;
+}
+const kfmt = v => v >= 1000 ? '$' + (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'K' : '$' + (v % 1 ? v.toFixed(1) : v);
+function columns(rows, opts = {}) {
+  // rows: [{label, values: [..per series]}], series colors from opts.colors
+  const W = opts.w || 1040, H = opts.h || 230, L = 46, T = 10, B = 26;
+  const totals = rows.map(r => sum(r.values));
+  const { max, step } = niceScale(Math.max(...totals) * 1.02);
+  const slot = (W - L) / rows.length, bw = Math.min(22, slot * .62), ph = H - T - B;
+  let s = yAxis(W, H, L, T, B, max, kfmt, step);
+  rows.forEach((r, i) => {
+    const x = L + i * slot + (slot - bw) / 2;
+    let y = H - B;
+    const top = r.values.reduce((a, v, k) => v > 0 ? k : a, -1);
+    r.values.forEach((v, k) => {
+      if (v <= 0) return;
+      const h = v / max * ph;
+      const gap = k === 0 ? 0 : 2;
+      const hh = Math.max(0, h - gap);
+      const yy = y - h;
+      if (k === top && hh > 4) {
+        s += `<path d="M${x} ${yy + hh} V${yy + 4} Q${x} ${yy} ${x + 4} ${yy} H${x + bw - 4} Q${x + bw} ${yy} ${x + bw} ${yy + 4} V${yy + hh} Z" fill="${opts.colors[k]}"/>`;
+      } else s += `<rect x="${x}" y="${yy}" width="${bw}" height="${hh}" fill="${opts.colors[k]}"/>`;
+      y -= h;
+    });
+    if (r.tick) s += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${r.label}</text>`;
+    const lines = (opts.names || []).map((n, k) => [n, money(r.values[k]), opts.colors[k]]).filter((_, k) => r.values[k] > 0);
+    if (opts.names && opts.names.length > 1) lines.push(['Total', money(totals[i]), null]);
+    s += `<rect class="hit" x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}" rx="4" ${tipAttr(r.label + (r.sub ? ', ' + r.sub : ''), lines.length ? lines : [['Spent', money(totals[i]), null]])}/>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Chart')}">${s}</svg>`;
+}
+function lines(series, labels, opts = {}) {
+  const W = opts.w || 1040, H = opts.h || 260, L = 46, T = 12, B = 26, R2 = 12;
+  const { max, step: ystep } = niceScale(Math.max(...series.flatMap(s => s.points)) * 1.02);
+  const step = (W - L - R2) / (labels.length - 1), ph = H - T - B;
+  const X = i => L + i * step, Y = v => H - B - v / max * ph;
+  let s = yAxis(W, H, L, T, B, max, kfmt, ystep);
+  labels.forEach((l, i) => { if (tickAt(i, labels.length)) s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle">${l}</text>`; });
+  for (const se of series) {
+    s += `<polyline points="${se.points.map((v, i) => X(i) + ',' + Y(v)).join(' ')}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = se.points.length - 1;
+    s += `<circle cx="${X(last)}" cy="${Y(se.points[last])}" r="4" fill="${se.color}" stroke="var(--card)" stroke-width="2"/>`;
+  }
+  labels.forEach((l, i) => {
+    const ln = series.map(se => [se.name, money(se.points[i]), se.color]);
+    s += `<rect class="hit" x="${X(i) - step / 2}" y="${T}" width="${step}" height="${ph}" ${tipAttr(l, ln)}/>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Chart')}">${s}</svg>`;
+}
+function spark(points, w = 90, h = 26) {
+  const max = Math.max(...points, 1), step = w / (points.length - 1);
+  const p = points.map((v, i) => (i * step).toFixed(1) + ',' + (h - 3 - v / max * (h - 6)).toFixed(1));
+  const [lx, ly] = p[p.length - 1].split(',');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true" style="overflow:visible;display:block"><polyline points="${p.join(' ')}" fill="none" stroke="var(--text3)" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${lx}" cy="${ly}" r="2.5" fill="var(--accent)"/></svg>`;
+}
+const legend = items => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
+const tickAt = (j, n) => (j % 7 === 0 && j < n - 4) || j === n - 1;
+const toolRows = arr => DAYS.map((d, j) => ({ label: dlabel(d), sub: weekend(d) ? 'weekend' : '', tick: tickAt(j, DAYS.length), values: arr[j] }));
+function hbars(values, names, colors) {
+  const tot = sum(values), max = Math.max(...values);
+  return values.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(({ v, k }) =>
+    `<div class="hbar"><div><span class="dot" style="background:${colors[k]}"></span>${names[k]}</div><div class="track"><i style="width:${(v / max * 100).toFixed(1)}%;background:${colors[k]}"></i></div><div class="num">${money(v)}</div><div class="num" style="color:var(--text2)">${pct(v / tot)}</div></div>`).join('');
+}
+
+// ---------- pages ----------
+const head = (title, sub, right = '', crumb = '') => `<div class="head"><div>${crumb ? `<div class="crumb">${crumb}</div>` : ''}<h1 class="title">${title}</h1>${sub ? `<p class="subtitle">${sub}</p>` : ''}</div><div class="controls">${right}</div></div>`;
+const seg = (opts, on, label) => `<div class="seg" role="group" aria-label="${label}">${opts.map(o => `<button aria-pressed="${o === on}">${o}</button>`).join('')}</div>`;
+const stat = (label, value, ctx) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div><div class="ctx">${ctx}</div></div>`;
+const runsOut = () => {
+  if (ORG.forecast <= ORG.budget) return 'The budget lasts the month';
+  return 'Runs out before Dec 31';
+};
+
+const PAGES = {
+  overview() {
+    const teams = [...TEAMS].sort((a, b) => b.pace - a.pace);
+    const over = teams.filter(t => t.pace > 1.02);
+    return head('Overview', 'December 2026, day 9 of 31', seg(['This month', 'Last month', 'Quarter'], 'This month', 'Period')) +
+    `<div class="grid c4">
+      ${stat('Spent this month', money(ORG.mtd), `of ${money(ORG.budget)} budget. Seats ${money(ORG.seats)}, usage ${money(ORG.mtdUsage)}`)}
+      ${stat('On pace for', money(ORG.forecast), `${pct(ORG.forecast / ORG.budget)} of budget. ${runsOut()}`)}
+      ${stat('Active people', ORG.active + ' <small>of ' + M.length + '</small>', 'Used at least one tool in the last 30 days')}
+      ${stat('Per active person', money(ORG.forecast / ORG.active), 'Expected this month, seats included')}
+    </div>
+    <div class="card mt">
+      <div class="cardhead"><h2>Spending, last 30 days</h2><span class="note">Usage only. Seats are billed on the 1st.</span></div>
+      ${legend(TOOLS.map(t => [t.name, t.color]))}
+      ${columns(toolRows(ORG.dayTool), { colors: TOOLS.map(t => t.color), names: TOOLS.map(t => t.name), label: 'Daily spending by tool, last 30 days' })}
+    </div>
+    <div class="grid c21 mt">
+      <div class="card">
+        <div class="cardhead"><h2>Teams</h2><a href="#/teams">All teams</a></div>
+        <table><thead><tr><th>Team</th><th>Expected against budget</th><th class="num">Expected</th><th class="num">Budget</th><th></th></tr></thead><tbody>
+        ${teams.slice(0, 7).map(t => `<tr class="link" data-go="#/team/${t.id}"><td>${t.name}</td><td><div class="cellmeter">${meter(t.pace)}<span class="tab">${pct(t.pace)}</span></div></td><td class="num">${money(t.forecast)}</td><td class="num">${money(t.budget)}</td><td>${paceStatus(t.pace)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <div class="card">
+        <div class="cardhead"><h2>Needs attention</h2></div>
+        <div class="rows">
+          <div class="row"><div class="grow"><div><a href="#/requests">${REQUESTS.length} requests for more</a></div><div class="sub">${money(sum(REQUESTS.map(r => r.amount)))} asked in total</div></div><div style="display:flex">${REQUESTS.slice(0, 3).map(r => `<div style="margin-left:-6px;border:2px solid var(--card);border-radius:50%">${avatar(r.m)}</div>`).join('')}</div></div>
+          ${over.map(t => `<div class="row"><div class="grow"><div>${t.name} is on pace for ${pct(t.pace)} of budget</div><div class="sub">${money(t.forecast - t.budget)} over by Dec 31</div></div>${status('bad', '')}</div>`).join('')}
+          <div class="row"><div class="grow"><div>GitHub Copilot data is 2 days behind</div><div class="sub">GitHub publishes daily reports two days late</div></div>${status('warn', '')}</div>
+          <div class="row"><div class="grow"><div><a href="#/savings">${money(SAVINGS)} a month to save</a></div><div class="sub">${FINDINGS[0].title}, ${FINDINGS[1].title.toLowerCase()}, and ${FINDINGS.length - 2} more</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid c2 mt">
+      <div class="card"><div class="cardhead"><h2>By tool this month</h2><span class="note">Usage</span></div>${hbars(ORG.mtdTool, TOOLS.map(t => t.name), TOOLS.map(t => t.color))}</div>
+      <div class="card"><div class="cardhead"><h2>Sources</h2><a href="#/settings">Manage</a></div><div class="rows">
+        ${SOURCES.slice(0, 5).map(s => `<div class="row"><div class="grow"><div>${s.name}</div><div class="sub">${s.last}</div></div>${status(s.state, s.stateText)}</div>`).join('')}
+      </div></div>
+    </div>`;
+  },
+
+  explore() {
+    const top = [...TEAMS].sort((a, b) => b.d30 - a.d30).slice(0, 5);
+    const colors = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
+    const rows = [...TEAMS].sort((a, b) => b.d30 - a.d30).map(t => {
+      const per = t.members.map(m => m.d30).filter(v => v > 0);
+      return `<tr class="link" data-go="#/team/${t.id}"><td>${t.name}</td><td class="num">${money(t.d30)}</td><td class="num">${money(t.d30 / 30)}</td><td class="num">${money(quant(per, .5))}</td><td class="num">${money(quant(per, .9))}</td><td class="num">${per.length} of ${t.n}</td><td>${spark(t.day)}</td></tr>`;
+    }).join('');
+    return head('Explore', 'Any measure, grouped any way, over any period', '<button class="btn">Save view</button><button class="btn">Export CSV</button>') +
+    `<div class="card" style="padding:14px 18px"><div class="controls">
+      <label>Measure ${seg(['Cost', 'Tokens', 'Requests', 'Cache hit rate'], 'Cost', 'Measure')}</label>
+      <label>Group by ${seg(['Team', 'Tool', 'Model', 'Person'], 'Team', 'Group by')}</label>
+      <label>Period ${seg(['7 days', '30 days', 'Month', 'Quarter'], '30 days', 'Period')}</label>
+    </div></div>
+    <div class="card mt">
+      <div class="cardhead"><h2>Daily cost, five largest teams</h2><span class="note">Nov 10 to Dec 9</span></div>
+      ${legend(top.map((t, k) => [t.name, colors[k]]))}
+      ${lines(top.map((t, k) => ({ name: t.name, color: colors[k], points: t.day })), DAYS.map(dlabel), { label: 'Daily cost of the five largest teams' })}
+    </div>
+    <div class="card mt">
+      <div class="cardhead"><h2>All teams</h2><span class="note">Last 30 days, per person among people who used a tool</span></div>
+      <table><thead><tr><th>Team</th><th class="num">Total</th><th class="num">Daily average</th><th class="num">Median person</th><th class="num">90th percentile</th><th class="num">Active</th><th>Trend</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>`;
+  },
+
+  teams() {
+    const rows = [...TEAMS].sort((a, b) => b.pace - a.pace).map(t => `<tr class="link" data-go="#/team/${t.id}"><td>${t.name}</td><td>${t.dept}</td><td class="num">${t.n}</td><td class="num">${money(t.budget)}</td><td class="num">${money(t.mtd)}</td><td><div class="cellmeter">${meter(t.pace)}<span class="tab">${pct(t.pace)}</span></div></td><td>${paceStatus(t.pace)}</td></tr>`).join('');
+    return head('Teams', `${TEAMS.length} teams in 4 departments`, seg(['This month', 'Last month'], 'This month', 'Period')) +
+    `<div class="card"><table><thead><tr><th>Team</th><th>Department</th><th class="num">People</th><th class="num">Budget</th><th class="num">Spent</th><th>Expected against budget</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  },
+
+  team(id) {
+    const t = TEAMS.find(x => x.id === id) || TEAMS[0];
+    const ms = [...t.members].sort((a, b) => b.forecast / b.allow - a.forecast / a.allow);
+    const reqs = REQUESTS.filter(r => r.m.team === t);
+    const topUps = sum(ms.map(m => Math.max(0, m.forecast - m.allow)));
+    return head(t.name, `${t.dept} department, ${t.n} people, cost center ${DEPTS[t.dept]}`, '<button class="btn">Edit policy</button>', '<a href="#/teams">Teams</a>') +
+    `<div class="grid c4">
+      ${stat('Budget', money(t.budget), `Seats ${money(t.seats)}, allowances ${money(sum(t.members.map(m => m.allow)))}, pool ${money(t.pool)}`)}
+      ${stat('Spent this month', money(t.mtd), `${pct(t.mtd / t.budget)} of budget on day 9`)}
+      ${stat('On pace for', money(t.forecast), `${pct(t.pace)} of budget`)}
+      ${stat('Pool left', money(Math.max(0, t.pool - Math.min(t.pool, topUps * .3))), 'For top ups and requests')}
+    </div>
+    <div class="card mt"><div class="cardhead"><h2>Spending, last 30 days</h2><span class="note">Usage</span></div>
+      ${legend(TOOLS.map(x => [x.name, x.color]))}
+      ${columns(toolRows(t.dayTool), { colors: TOOLS.map(x => x.color), names: TOOLS.map(x => x.name), label: 'Team daily spending by tool' })}
+    </div>
+    <div class="grid c21 mt">
+      <div class="card"><div class="cardhead"><h2>People</h2><span class="note">${t.policy === 'Adaptive' ? `Policy: adaptive, from each person's need, ${money(t.pool)} in the pool` : `Policy: pooled, ${money(t.base)} each, ${money(t.pool)} in the pool`}</span></div>
+        <table><thead><tr><th>Person</th><th class="num">Allowance</th><th class="num">Spent</th><th>Expected against allowance</th></tr></thead><tbody>
+        ${ms.slice(0, 10).map(m => `<tr class="link" data-go="#/person/${m.id}"><td>${who(m, m.role)}</td><td class="num">${money(m.allow)}</td><td class="num">${money(m.mtd)}</td><td><div class="cellmeter">${meter(m.forecast / m.allow)}<span class="tab">${pct(m.forecast / m.allow)}</span></div></td></tr>`).join('')}
+        </tbody></table>
+        <div style="margin-top:12px"><a href="#/people">All ${t.n} people</a></div>
+      </div>
+      <div class="card"><div class="cardhead"><h2>Requests</h2></div>
+        ${reqs.length ? `<div class="rows">${reqs.map(r => `<div class="row">${avatar(r.m)}<div class="grow"><div>${esc(r.m.name)}</div><div class="sub">${money(r.amount)} more, ${r.age.toLowerCase()}</div></div><a href="#/requests">Review</a></div>`).join('')}</div>` : '<p class="note">No open requests.</p>'}
+        <div class="cardhead" style="margin:22px 0 10px"><h2>Savings</h2></div>
+        <div class="rows">${FINDINGS.slice(2, 5).map(f => `<div class="row"><div class="grow"><div>${f.title}</div><div class="sub">${money(f.saving * t.d30 / ORG.d30)} a month in this team</div></div></div>`).join('')}</div>
+      </div>
+    </div>`;
+  },
+
+  people() {
+    const ms = [...M].sort((a, b) => b.forecast / b.allow - a.forecast / a.allow).slice(0, 18);
+    const main = m => TOOLS[m.byTool.indexOf(Math.max(...m.byTool))].name;
+    return head('People', `${M.length} people, ${ORG.active} active in the last 30 days`, `<div class="search">${icon('search')}Search people</div>`) +
+    `<div class="card"><table><thead><tr><th>Person</th><th>Team</th><th class="num">Allowance</th><th class="num">Spent</th><th>Expected against allowance</th><th>Main tool</th><th>Last 30 days</th></tr></thead><tbody>
+      ${ms.map(m => `<tr class="link" data-go="#/person/${m.id}"><td>${who(m)}</td><td>${m.team.name}</td><td class="num">${money(m.allow)}</td><td class="num">${money(m.mtd)}</td><td><div class="cellmeter">${meter(m.forecast / m.allow)}<span class="tab">${pct(m.forecast / m.allow)}</span></div></td><td>${main(m)}</td><td>${spark(m.day)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  },
+
+  person(id) { return personPage(M.find(m => m.id === id) || REQUESTS[0].m, false); },
+  me() { return personPage(ME, true); },
+
+  budgets() {
+    const depts = Object.keys(DEPTS);
+    const node = (lvl, name, budget, policy, fc) => `<div class="node l${lvl}"><div class="name">${name}</div><div class="num">${money(budget)}</div><div>${policy}</div><div class="cellmeter">${meter(fc / budget)}<span class="tab">${pct(fc / budget)}</span></div></div>`;
+    let tree = node(0, 'Kestrel Labs', ORG.budget, '<span class="badge">Reserve ' + money(ORG.reserve) + '</span>', ORG.forecast);
+    for (const d of depts) {
+      const ts = TEAMS.filter(t => t.dept === d);
+      tree += node(1, d + ' <span class="badge">' + DEPTS[d] + '</span>', sum(ts.map(t => t.budget)), '', sum(ts.map(t => t.forecast)));
+      for (const t of ts) tree += node(2, `<a href="#/team/${t.id}">${t.name}</a>`, t.budget, `<span class="badge ${t.policy === 'Adaptive' ? 'accent' : ''}">${t.policy}</span>`, t.forecast);
+    }
+    const t = TEAMS[0];
+    const changes = t.members.filter(m => m.active).map(m => {
+      const need = m.forecast * (1 - m.waste);
+      let c = (need - m.allow) * .6;
+      c = Math.max(-.25 * m.allow, Math.min(.35 * m.allow, c));
+      const capped = c === .35 * m.allow || c === -.25 * m.allow;
+      return { m, need, capped, c: Math.round(c / 5) * 5 };
+    }).filter(x => Math.abs(x.c) >= 10);
+    const ups = changes.filter(x => x.c > 0).sort((a, b) => b.c - a.c).slice(0, 4);
+    const downs = changes.filter(x => x.c < 0).sort((a, b) => a.c - b.c).slice(0, 3);
+    const why = x => x.c > 0
+      ? `Last four weeks point to ${money(x.m.forecast)} this month against ${money(x.m.allow)}${x.m.waste > .2 ? `, less ${pct(x.m.waste)} flagged as waste` : ', little of it flagged as waste'}.${x.capped ? ' One run moves an allowance by at most 35%.' : ''}`
+      : `Last four weeks point to ${money(x.m.forecast)} against ${money(x.m.allow)}. The difference goes back to the pool, never below the ${money(Math.round(t.base * .5 / 5) * 5)} floor.`;
+    return head('Budgets', 'December 2026. Budgets nest: a team gets part of its department, a person part of their team.', '<button class="btn">Edit budgets</button>') +
+    `<div class="grid c21">
+      <div class="card"><div class="cardhead"><h2>Budget tree</h2><span class="note">Expected against budget</span></div>
+        <div class="tree">${tree}</div></div>
+      <div class="card"><div class="cardhead"><h2>Next allocation</h2><span class="badge accent">Platform</span></div>
+        <p class="note" style="margin:0 0 14px">Runs Monday. Moves ${money(sum(ups.map(x => x.c)))} to people who need it, ${money(-sum(downs.map(x => x.c)))} back to the pool. Each person sees why.</p>
+        ${[...ups, ...downs].map(x => `<div class="change"><div>${who(x.m)}</div><div class="delta ${x.c > 0 ? 'up' : 'down'}">${x.c > 0 ? '+' : '−'}${money(Math.abs(x.c))}</div><div class="why">${why(x)}</div></div>`).join('')}
+        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary">Apply now</button><button class="btn">Review each</button></div>
+      </div>
+    </div>`;
+  },
+
+  requests() {
+    for (const t of TEAMS) t.poolLeft = Math.round(t.pool * .7);
+    return head('Requests', `${REQUESTS.length} people asked for more this month`, seg(['Open', 'Decided'], 'Open', 'Status')) +
+    `<div class="card">${REQUESTS.map(r => {
+      const m = r.m;
+      return `<div class="request"><div>${who(m, `${m.team.name}, ${r.age}`)}<p class="reason">${esc(r.reason)}</p>
+        <div class="facts"><span>Allowance <b>${money(m.allow)}</b></span><span>Spent <b>${money(m.mtd)}</b></span><span>On pace for <b>${money(m.forecast)}</b></span><span>Flagged as waste <b>${pct(m.waste)}</b></span><span>Team pool left <b>${money(m.team.poolLeft)}</b></span></div>
+        ${r.amount > m.team.poolLeft ? `<p class="note" style="margin:10px 0 0">${status('warn', 'More than the team pool.')} Approving in full takes ${money(r.amount - m.team.poolLeft)} from the ${m.team.dept} reserve. Approving ${money(Math.floor(m.team.poolLeft / 50) * 50)} stays inside the pool.</p>` : ''}</div>
+        <div class="ask"><span class="note">Asks for</span><b>${money(r.amount)}</b><div class="btns"><button class="btn">Deny</button><button class="btn">Approve part</button><button class="btn primary">Approve</button></div></div></div>`;
+    }).join('')}</div>`;
+  },
+
+  savings() {
+    return head('Savings', 'What the company pays for and gets nothing back', '') +
+    `<div class="grid c3">
+      ${stat('Possible savings', money(SAVINGS) + ' <small>a month</small>', `${pct(SAVINGS / ORG.forecast)} of this month's expected spend`)}
+      ${stat('Findings', FINDINGS.length, 'From usage, seats and session events')}
+      ${stat('Saved since October', money(2860), 'From 4 findings acted on')}
+    </div>
+    <div class="card mt">${FINDINGS.map(f => `<div class="finding"><div><h3>${f.title}</h3><p>${f.evidence}</p></div><div class="save"><b>${money(f.saving)}</b><span>a month</span></div>
+      <div class="actions"><button class="btn small primary">${f.action}</button><button class="btn small">Dismiss</button><span class="note" style="margin-left:auto;align-self:center">${f.scope}</span></div></div>`).join('')}</div>`;
+  },
+
+  settings() {
+    return head('Settings', 'Where the data comes from, who can see what', seg(['Sources', 'People and identities', 'Roles', 'Privacy', 'Audit log'], 'Sources', 'Section'), '') +
+    `<div class="card"><table><thead><tr><th>Source</th><th>How</th><th>Latest data</th><th>Can enforce</th><th>Documentation</th><th></th></tr></thead><tbody>
+      ${SOURCES.map(s => `<tr><td><div>${s.name}</div></td><td>${s.how}</td><td>${s.last}</td><td>${s.enforce}</td><td>${s.docs}</td><td>${status(s.state, s.stateText)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="card mt"><div class="privacy">${icon('lock')}<div>Prompts, code, tool inputs and outputs are never stored. The receiver keeps a short list of fields for each source and drops everything else before writing, including the prompts Gemini CLI sends by default.</div></div></div>`;
+  },
+};
+
+const SOURCES = [
+  { name: 'Claude Code telemetry', how: 'OpenTelemetry', last: '40 seconds ago', enforce: 'Warn', docs: 'Checked Dec 9', state: 'ok', stateText: 'Connected' },
+  { name: 'Claude Enterprise spend limits', how: 'Admin API', last: '3 minutes ago', enforce: 'Vendor limit', docs: 'Checked Dec 9', state: 'ok', stateText: 'Connected' },
+  { name: 'LLM proxy', how: 'Proxy', last: 'Live', enforce: 'Block', docs: 'Ours', state: 'ok', stateText: 'Running' },
+  { name: 'OpenAI usage and costs', how: 'Admin API', last: '18 minutes ago', enforce: 'Through the proxy', docs: 'Checked Dec 9', state: 'ok', stateText: 'Connected' },
+  { name: 'GitHub Copilot reports', how: 'REST reports', last: 'Dec 7', enforce: 'Warn', docs: 'Checked Dec 9', state: 'warn', stateText: '2 days behind' },
+  { name: 'Codex telemetry', how: 'OpenTelemetry', last: '2 minutes ago', enforce: 'Warn', docs: 'Partly checked', state: 'ok', stateText: 'Connected' },
+  { name: 'Anthropic usage and cost', how: 'Admin API', last: '1 hour ago', enforce: 'Through the proxy', docs: 'Partly checked', state: 'ok', stateText: 'Connected' },
+  { name: 'Cursor', how: 'Admin API', last: 'Never', enforce: 'Unknown', docs: 'Not checked yet', state: 'off', stateText: 'Not connected' },
+  { name: 'Invoices and seat lists', how: 'CSV import', last: 'Dec 1', enforce: 'None', docs: 'Ours', state: 'ok', stateText: 'Imported' },
+];
+
+const ME = TEAMS[0].members.filter(m => m.active && m.forecast / m.allow > .7 && m.forecast / m.allow < .95)[0] || TEAMS[0].members[3];
+
+function personPage(m, self) {
+  const t = m.team, ratio = m.forecast / m.allow;
+  const daysLeft = 22;
+  const left = Math.max(0, m.allow - m.mtd);
+  const rows = DAYS.map((d, j) => ({ label: dlabel(d), sub: weekend(d) ? 'weekend' : '', tick: tickAt(j, DAYS.length), values: [m.day[j]] }));
+  const sessions = Math.round(m.d30 / 4.2), edits = Math.round(m.d30 * 3.1), commits = Math.round(m.d30 / 9);
+  const tips = [];
+  if (m.byTool[0] > 0) tips.push('Most of your Claude Code requests are short. A smaller model answers them for a fifth of the cost.');
+  if (m.waste > .15) tips.push('Several of your sessions retried a failing request many times. Stopping after two or three saves the rest.');
+  tips.push('Coming back after a long pause rebuilds the cache. Finishing a task in one sitting keeps it.');
+  const title = self ? 'My usage' : esc(m.name);
+  const sub = self ? `${esc(m.name)}, ${t.name}` : `${t.name}, ${m.role}`;
+  return head(title, sub, self ? '<button class="btn primary">Ask for more</button>' : '<button class="btn">Set allowance</button>', self ? '' : '<a href="#/people">People</a>') +
+  `<div class="grid c21">
+    <div class="card hero">
+      <div class="label note">This month</div>
+      <div class="big">${money(m.mtd)} <small>of ${money(m.allow)}</small></div>
+      <div style="margin:14px 0 10px">${meter(m.mtd / m.allow, 'big')}</div>
+      <div class="note">${money(left)} left for ${daysLeft} days. At ${self ? 'your' : 'this'} pace, ${money(m.forecast)} by Dec 31 (${pct(ratio)} of the allowance).</div>
+    </div>
+    <div class="card"><div class="cardhead"><h2>Last change</h2></div>
+      ${t.policy === 'Adaptive'
+        ? `<p style="margin:0 0 8px;font-size:14px">Allowance set to ${money(m.allow)} on Dec 7 by the weekly allocation.</p><p class="note" style="margin:0">${self ? 'Your' : 'The'} last four weeks, after removing usage flagged as waste, pointed to about this much. More comes from the team pool on request.</p>`
+        : `<p style="margin:0 0 8px;font-size:14px">Allowance set to ${money(m.allow)} on Dec 1 by the team policy.</p><p class="note" style="margin:0">Pooled policy: everyone in ${t.name} starts at ${money(t.base)}. More comes from the pool on request.</p>`}
+    </div>
+  </div>
+  <div class="card mt"><div class="cardhead"><h2>Daily spending</h2><span class="note">Last 30 days, all tools</span></div>
+    ${columns(rows, { colors: ['var(--s1)'], label: 'Daily spending' })}
+  </div>
+  <div class="grid c2 mt">
+    <div class="card"><div class="cardhead"><h2>By tool</h2><span class="note">Last 30 days</span></div>${hbars(m.byTool, TOOLS.map(x => x.name), TOOLS.map(x => x.color))}</div>
+    <div class="card"><div class="cardhead"><h2>${self ? 'Spend less' : 'Work done'}</h2><span class="note">${self ? 'From your own usage' : 'Last 30 days'}</span></div>
+      ${self ? `<ul class="tips">${tips.map(x => `<li>${x}</li>`).join('')}</ul>` :
+      `<div class="rows"><div class="row"><div class="grow">Sessions</div><div class="amount tab">${sessions}</div></div><div class="row"><div class="grow">Edits accepted</div><div class="amount tab">${edits.toLocaleString('en-US')}</div></div><div class="row"><div class="grow">Commits by an agent</div><div class="amount tab">${commits}</div></div><div class="row"><div class="grow">Flagged as waste</div><div class="amount tab">${pct(m.waste)}</div></div></div>`}
+    </div>
+  </div>
+  <div class="card mt"><div class="privacy">${icon('lock')}<div>${self ? 'Your manager sees exactly this page about you, and nothing more. No prompts or code are ever stored.' : `${esc(m.name.split(' ')[0])} sees this same page. Viewing it is recorded in the audit log.`}</div></div></div>`;
+}
+
+// ---------- shell ----------
+const NAV = [
+  [null, [['overview', 'Overview'], ['explore', 'Explore'], ['teams', 'Teams'], ['people', 'People']]],
+  ['Budget', [['budgets', 'Budgets'], ['requests', 'Requests', REQUESTS.length], ['savings', 'Savings']]],
+  ['You', [['me', 'My usage'], ['settings', 'Settings']]],
+];
+function renderNav(cur) {
+  document.getElementById('nav').innerHTML = NAV.map(([g, items]) => (g ? `<div class="navgroup">${g}</div>` : '') +
+    items.map(([id, label, count]) => `<a class="nav" href="#/${id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(id)}${label}${count ? `<span class="count">${count}</span>` : ''}</a>`).join('')).join('');
+}
+function route() {
+  const [, page = 'overview', arg] = (location.hash || '#/overview').split('/');
+  const fn = PAGES[page] || PAGES.overview;
+  const navId = page === 'team' ? 'teams' : page === 'person' ? 'people' : page;
+  renderNav(navId);
+  document.getElementById('main').innerHTML = fn(arg);
+  document.title = 'AI Budget Control Tower: ' + (page[0].toUpperCase() + page.slice(1));
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', e => {
+  const tr = e.target.closest('[data-go]');
+  if (tr && !e.target.closest('a')) location.hash = tr.dataset.go;
+  const b = e.target.closest('.seg button');
+  if (b && !b.closest('#theme')) b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+});
+const tip = document.getElementById('tip');
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('[data-tip]');
+  if (!el) { tip.classList.remove('on'); return; }
+  const d = JSON.parse(el.dataset.tip);
+  tip.innerHTML = `<div class="t">${esc(d.title)}</div>` + d.lines.map(([n, v, c]) => `<div class="l"><span>${c ? `<i style="background:${c}"></i>` : ''}${esc(n)}</span><b>${esc(v)}</b></div>`).join('');
+  const r = el.getBoundingClientRect();
+  const x = Math.min(window.innerWidth - tip.offsetWidth - 12, r.right + 8);
+  tip.style.left = (x < r.right ? r.left - tip.offsetWidth - 8 : x) + 'px';
+  tip.style.top = Math.max(12, r.top + 12) + 'px';
+  tip.classList.add('on');
+});
+// appearance: ?theme=dark|light, then the saved choice, then the system
+const params = new URLSearchParams(location.search);
+function setTheme(choice) {
+  const sys = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = choice === 'Auto' ? sys : choice.toLowerCase();
+  document.getElementById('theme').innerHTML = ['Light', 'Dark', 'Auto'].map(o => `<button aria-pressed="${o === choice}">${o}</button>`).join('');
+}
+let themeChoice = params.get('theme') ? params.get('theme')[0].toUpperCase() + params.get('theme').slice(1) : (localStorage.getItem('theme') || 'Auto');
+setTheme(themeChoice);
+document.getElementById('theme').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; themeChoice = b.textContent; localStorage.setItem('theme', themeChoice); setTheme(themeChoice); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => themeChoice === 'Auto' && setTheme('Auto'));
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
