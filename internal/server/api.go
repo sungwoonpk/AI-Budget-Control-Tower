@@ -10,6 +10,7 @@ import (
 
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/audit"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/auth"
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/db"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/org"
 )
 
@@ -113,7 +114,10 @@ func (s *Server) updateUnit(w http.ResponseWriter, r *http.Request, p *principal
 	if err := decode(w, r, &in); err != nil {
 		return err
 	}
-	id := r.PathValue("id")
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
 	return s.inOrg(r, p, func(tx pgx.Tx) error {
 		if err := s.allows(r, tx, p, auth.UnitsWrite, id); err != nil {
 			return err
@@ -232,8 +236,21 @@ func (s *Server) createMember(w http.ResponseWriter, r *http.Request, p *princip
 
 func ptr[T any](v T) *T { return &v }
 
+// pathID reads an id from the path. Something that is not a UUID cannot exist, so it is a 404, like any other
+// id that is not there.
+func pathID(r *http.Request, name string) (string, error) {
+	id := r.PathValue(name)
+	if !db.IsUUID(id) {
+		return "", errNotFound
+	}
+	return id, nil
+}
+
 func (s *Server) getMember(w http.ResponseWriter, r *http.Request, p *principal) error {
-	id := r.PathValue("id")
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
 	self := id == p.Identity.MemberID
 	return s.inOrg(r, p, func(tx pgx.Tx) error {
 		m, err := org.GetMember(r.Context(), tx, id)
@@ -291,7 +308,10 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request, p *princip
 	if in.Status != nil && *in.Status != "active" && *in.Status != "inactive" {
 		return badRequest("status must be active or inactive.")
 	}
-	id := r.PathValue("id")
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
 	return s.inOrg(r, p, func(tx pgx.Tx) error {
 		current, err := org.GetMember(r.Context(), tx, id)
 		if err != nil {
@@ -349,7 +369,10 @@ func (s *Server) grantRole(w http.ResponseWriter, r *http.Request, p *principal)
 	if !slices.Contains(validRoles, in.Role) {
 		return badRequest("role must be one of owner, finance, manager, admin.")
 	}
-	id := r.PathValue("id")
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
 	return s.inOrg(r, p, func(tx pgx.Tx) error {
 		m, err := org.GetMember(r.Context(), tx, id)
 		if err != nil {
@@ -371,7 +394,14 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request, p *principal
 	if err := p.require(auth.RolesWrite); err != nil {
 		return err
 	}
-	id, grantID := r.PathValue("id"), r.PathValue("grant")
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	grantID, err := pathID(r, "grant")
+	if err != nil {
+		return err
+	}
 	return s.inOrg(r, p, func(tx pgx.Tx) error {
 		m, err := org.GetMember(r.Context(), tx, id)
 		if err != nil {
@@ -428,7 +458,10 @@ func (s *Server) openSeat(w http.ResponseWriter, r *http.Request, p *principal) 
 			return err
 		}
 	}
-	id := r.PathValue("id")
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
 	return s.inOrg(r, p, func(tx pgx.Tx) error {
 		m, err := org.GetMember(r.Context(), tx, id)
 		if err != nil {
@@ -463,7 +496,10 @@ func (s *Server) closeSeat(w http.ResponseWriter, r *http.Request, p *principal)
 			return err
 		}
 	}
-	seatID := r.PathValue("id")
+	seatID, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
 	return s.inOrg(r, p, func(tx pgx.Tx) error {
 		seats, err := org.ListSeats(r.Context(), tx, "")
 		if err != nil {
