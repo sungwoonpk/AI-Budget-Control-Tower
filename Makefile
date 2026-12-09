@@ -50,6 +50,11 @@ db-down:
 stack-up:
 	docker compose -f deploy/compose.yaml up -d --build --wait
 
+# With the stack up: send a month of simulated Claude Code telemetry to the receiver. DAYS=7 for less.
+DAYS ?= 30
+simulate:
+	docker compose -f deploy/compose.yaml run --rm simulate simulate -org kestrel-labs -endpoint http://tower:4318 -days $(DAYS)
+
 stack-down:
 	docker compose -f deploy/compose.yaml down -v
 

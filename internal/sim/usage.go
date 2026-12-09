@@ -249,10 +249,11 @@ func (u *user) simulateDay(day time.Time, cfg UsageConfig, vendorOrg string, b *
 			b.sum.PersonalAddresses++
 		}
 	}
-	// The first three weeks are lighter while people learn the tool.
+	// Every tool call and every turn is an API request, so a working day is a hundred or so; the heaviest users many
+	// times that. The first three weeks are lighter while people learn the tool.
 	ramp := math.Min(1, 0.25+0.75*day.Sub(u.first).Hours()/24/21)
-	requests := int(math.Max(1, math.Round(lognormal(u.rng, 28*cfg.Scale*u.intensity*ramp, 0.5))))
-	sessions := min(8, 1+requests/20)
+	requests := int(math.Max(1, math.Round(lognormal(u.rng, 120*cfg.Scale*u.intensity*ramp, 0.5))))
+	sessions := min(10, 1+requests/25)
 
 	var recs []*logs.LogRecord
 	var points []*metrics.Metric
