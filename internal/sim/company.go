@@ -145,7 +145,8 @@ func Generate(cfg Config) (Company, error) {
 	if cfg.Domain == "" || cfg.Slug == "" {
 		return Company{}, fmt.Errorf("sim: slug and domain are required")
 	}
-	rng := rand.New(rand.NewPCG(cfg.Seed, cfg.Seed^0x9e3779b97f4a7c15))
+	// A seeded generator on purpose: the same seed must give the same company. Nothing here is a secret.
+	rng := rand.New(rand.NewPCG(cfg.Seed, cfg.Seed^0x9e3779b97f4a7c15)) // #nosec G404
 	c := Company{Config: cfg}
 
 	// Units.

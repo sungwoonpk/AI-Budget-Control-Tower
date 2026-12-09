@@ -56,25 +56,6 @@ func GrantsOf(ctx context.Context, tx pgx.Tx, memberID string) ([]Grant, error) 
 	return out, rows.Err()
 }
 
-// ListGrants returns every grant in the organization.
-func ListGrants(ctx context.Context, tx pgx.Tx) ([]Grant, error) {
-	rows, err := tx.Query(ctx, `SELECT id::text, member_id::text, role, scope_unit_id::text FROM role_assignments
-		ORDER BY member_id, role, id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Grant{}
-	for rows.Next() {
-		var g Grant
-		if err := rows.Scan(&g.ID, &g.MemberID, &g.Role, &g.ScopeUnitID); err != nil {
-			return nil, err
-		}
-		out = append(out, g)
-	}
-	return out, rows.Err()
-}
-
 // GrantRole gives a member a role. Granting the same role and scope twice returns ErrConflict.
 func GrantRole(ctx context.Context, tx pgx.Tx, op Op, memberID, role string, scopeUnitID *string) (Grant, error) {
 	g := Grant{MemberID: memberID, Role: role, ScopeUnitID: scopeUnitID}

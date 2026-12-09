@@ -2,6 +2,8 @@ package mail
 
 import (
 	"bufio"
+	"context"
+	"log/slog"
 	"net"
 	"strings"
 	"testing"
@@ -88,5 +90,33 @@ func TestSMTPDelivers(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the server never received the message")
+	}
+}
+
+func TestLogAndMemorySenders(t *testing.T) {
+	var buf strings.Builder
+	l := Log{Logger: slog.New(slog.NewTextHandler(&buf, nil))}
+	if err := l.Send(t.Context(), Message{To: "a@b.test", Subject: "Hi", Body: "link"}); err != nil || !strings.Contains(buf.String(), "a@b.test") {
+		t.Errorf("log sender: %v %q", err, buf.String())
+	}
+	var m Memory
+	_ = m.Send(t.Context(), Message{To: "x@y.test"})
+	_ = m.Send(t.Context(), Message{To: "z@y.test"})
+	if got := m.Sent(); len(got) != 2 || got[1].To != "z@y.test" {
+		t.Errorf("memory sender: %+v", got)
+	}
+}
+
+func TestSMTPGivesUpWhenTheContextEnds(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close() // accepts nothing useful: the greeting never comes
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	err = SMTP{Addr: ln.Addr().String(), From: "tower@example.test"}.Send(ctx, Message{To: "a@b.test", Subject: "s", Body: "b"})
+	if err == nil {
+		t.Error("a stalled server did not fail the send")
 	}
 }

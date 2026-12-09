@@ -56,14 +56,6 @@ func ListUnits(ctx context.Context, tx pgx.Tx) ([]Unit, error) {
 	return out, rows.Err()
 }
 
-// GetUnit returns one unit.
-func GetUnit(ctx context.Context, tx pgx.Tx, id string) (Unit, error) {
-	var u Unit
-	err := tx.QueryRow(ctx, "SELECT id::text, parent_id::text, name, kind, cost_center FROM org_units WHERE id = $1::uuid", id).
-		Scan(&u.ID, &u.ParentID, &u.Name, &u.Kind, &u.CostCenter)
-	return u, mapErr(err)
-}
-
 // Subtree returns the id of the unit and of every unit below it.
 func Subtree(ctx context.Context, tx pgx.Tx, id string) ([]string, error) {
 	rows, err := tx.Query(ctx, `

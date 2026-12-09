@@ -1,0 +1,6 @@
+/bin/
+cover.out
+*.test
+.env
+.DS_Store
+/tower

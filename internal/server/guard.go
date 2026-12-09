@@ -90,14 +90,19 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	writeError(w, ae)
 }
 
+// cookie sets a cookie that script cannot read. Secure follows the base URL: it is on for https and off for the plain
+// http of a developer machine, where a Secure cookie would never be sent back.
+func (s *Server) cookie(w http.ResponseWriter, name, value, path string, sameSite http.SameSite, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, HttpOnly: true, Secure: s.secure, // #nosec G124 -- Secure is set from the base URL scheme
+		SameSite: sameSite, MaxAge: maxAge})
+}
+
 func (s *Server) setSession(w http.ResponseWriter, cookie string) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: cookie, Path: "/", HttpOnly: true, Secure: s.secure,
-		SameSite: http.SameSiteLaxMode, MaxAge: int(s.opts.Auth.SessionTTL.Seconds())})
+	s.cookie(w, sessionCookie, cookie, "/", http.SameSiteLaxMode, int(s.opts.Auth.SessionTTL.Seconds()))
 }
 
 func (s *Server) clearSession(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: s.secure,
-		SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	s.cookie(w, sessionCookie, "", "/", http.SameSiteLaxMode, -1)
 }
 
 // require fails unless the member holds the permission somewhere.

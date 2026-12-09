@@ -116,24 +116,6 @@ func Organizations(ctx context.Context, d *db.DB) ([]Organization, error) {
 	return out, err
 }
 
-// ToolsEnabled lists the tool ids the organization uses.
-func ToolsEnabled(ctx context.Context, tx pgx.Tx) ([]string, error) {
-	rows, err := tx.Query(ctx, "SELECT tool_id FROM org_tools ORDER BY tool_id")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
-}
-
 // EnableTool turns a tool on for the organization. It is not an error if it is already on.
 func EnableTool(ctx context.Context, tx pgx.Tx, op Op, toolID string) error {
 	tag, err := tx.Exec(ctx, "INSERT INTO org_tools (org_id, tool_id) VALUES ($1::uuid, $2) ON CONFLICT DO NOTHING",

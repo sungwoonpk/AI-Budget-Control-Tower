@@ -1,0 +1,12 @@
+// Calls whose error is conventionally ignored: closing something that was only read, and writing output to the user's
+// terminal. Everything else must be handled or discarded on purpose with `_ =`.
+(*database/sql.Rows).Close
+(github.com/jackc/pgx/v5.Rows).Close
+// Rolling back after a commit returns an error by design, and the deferred call is the safety net for every early return.
+(*database/sql.Tx).Rollback
+(github.com/jackc/pgx/v5.Tx).Rollback
+(io.ReadCloser).Close
+(*net/http.Response).Close
+fmt.Fprint
+fmt.Fprintf
+fmt.Fprintln
