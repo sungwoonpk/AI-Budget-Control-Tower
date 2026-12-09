@@ -25,6 +25,7 @@ type Accepted struct {
 	Stored      int // new in the inbox
 	Duplicates  int // seen before: a retried export
 	NotUsed     int // carry no measure the product keeps, or belong to the signal the organization does not count
+	WrongTool   int // from another tool than the source's: usually a token pasted into the wrong agent's settings
 	OutOfWindow int // timestamp too old or too far ahead
 }
 
@@ -35,7 +36,9 @@ func Accept(ctx context.Context, tx pgx.Tx, orgID string, src Source, facts []ot
 	keep := make([]otlp.Fact, 0, len(facts))
 	for _, f := range facts {
 		switch {
-		case f.Tool != src.ToolID || !Wanted(f, src.UsageSource):
+		case f.Tool != src.ToolID:
+			acc.WrongTool++
+		case !Wanted(f, src.UsageSource):
 			acc.NotUsed++
 		case f.At.Before(now.Add(-w.MaxAge)) || f.At.After(now.Add(w.MaxAhead)):
 			acc.OutOfWindow++
