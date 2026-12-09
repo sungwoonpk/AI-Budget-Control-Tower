@@ -1,6 +1,6 @@
-# SPEC: one budget for every AI tool a company uses
+# SPEC: AI Budget Control Tower
 
-Working name: `ai-budget` (a placeholder until the project is named).
+One budget for every AI tool a company uses.
 Status: design, 9 December 2026. Nothing is built yet.
 A personal project: it will not be released or sold. The bar is the best system we can design, not the smallest one that ships.
 
@@ -326,8 +326,7 @@ One branch and one pull request each. Every milestone ends with its tests green,
 
 ## 16. Open questions
 
-1. The project's name.
-2. Which tools a demo company should have by default (all of them, or a typical mix).
+1. Which tools a demo company should have by default (all of them, or a typical mix).
 
 ## Sources (read 9 December 2026)
 
