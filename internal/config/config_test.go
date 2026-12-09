@@ -33,6 +33,12 @@ func TestLoadAcceptsAGoodConfig(t *testing.T) {
 	if c.Addr != ":8080" || c.BaseURL != "http://localhost:8080" || c.CookieSecure() || c.OIDCEnabled() {
 		t.Errorf("unexpected: %+v", c)
 	}
+	if c.OTLPAddr != ":4318" || !c.OTLPEnabled() {
+		t.Errorf("the receiver should listen on :4318 by default: %+v", c)
+	}
+	if c, err := Load(env(with(map[string]string{"TOWER_OTLP_ADDR": "off"}))); err != nil || c.OTLPEnabled() {
+		t.Errorf("off: %+v %v", c, err)
+	}
 	c, err = Load(env(with(map[string]string{"TOWER_BASE_URL": "https://tower.example.test"})))
 	if err != nil || !c.CookieSecure() {
 		t.Errorf("https: %+v %v", c, err)

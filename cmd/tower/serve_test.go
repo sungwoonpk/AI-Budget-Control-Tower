@@ -8,11 +8,18 @@ import (
 	"net"
 	"net/http"
 	neturl "net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/audit"
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/db"
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/ingest"
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/org"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/testdb"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/testidp"
 )
@@ -30,11 +37,15 @@ func freeAddr(t *testing.T) string {
 // startServer runs `tower serve` in the background and returns its base URL and a stop function that waits for it.
 func startServer(t *testing.T, env map[string]string) (base string, stop func() (int, string)) {
 	t.Helper()
-	d := testdb.New(t)
+	return startServerOn(t, testdb.New(t), env)
+}
+
+func startServerOn(t *testing.T, d *db.DB, env map[string]string) (base string, stop func() (int, string)) {
+	t.Helper()
 	addr := freeAddr(t)
 	base = "http://" + addr
 	all := map[string]string{
-		"TOWER_DATABASE_URL": d.Pool().Config().ConnString(), "TOWER_ADDR": addr, "TOWER_BASE_URL": base,
+		"TOWER_DATABASE_URL": d.Pool().Config().ConnString(), "TOWER_ADDR": addr, "TOWER_OTLP_ADDR": freeAddr(t), "TOWER_BASE_URL": base,
 		"TOWER_SECRET": strings.Repeat("s", 40), "TOWER_DEV_LOG_MAIL": "1",
 	}
 	for k, v := range env {
@@ -152,4 +163,77 @@ func TestServeRefusesToStartWithABrokenConfig(t *testing.T) {
 		t.Errorf("a bad flag: %d", code)
 	}
 	fmt.Fprint(io.Discard, out.String())
+}
+
+// TestTelemetryFlowsFromTheReceiverToUsage runs the real program: an agent's export is accepted on the OTLP port and
+// a moment later is usage for the member whose email it carried.
+func TestTelemetryFlowsFromTheReceiverToUsage(t *testing.T) {
+	d := testdb.New(t)
+	if err := d.Migrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	o, err := org.CreateOrganization(ctx, d, "acme", "Acme", "USD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := org.Op{OrgID: o.ID, Actor: audit.System("test")}
+	var token string
+	if err := d.InOrg(ctx, o.ID, func(tx pgx.Tx) error {
+		unit, err := org.CreateUnit(ctx, tx, op, org.UnitInput{Name: "Company", Kind: "company"})
+		if err != nil {
+			return err
+		}
+		if _, err := org.CreateMember(ctx, tx, op, org.MemberInput{Email: "ann@acme.test", Name: "Ann", UnitID: unit.ID}); err != nil {
+			return err
+		}
+		if err := org.EnableTool(ctx, tx, op, "claude_code"); err != nil {
+			return err
+		}
+		_, token, err = ingest.CreateSource(ctx, tx, op, "claude_code", "laptops")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	otlpAddr := freeAddr(t)
+	_, stop := startServerOn(t, d, map[string]string{"TOWER_OTLP_ADDR": otlpAddr})
+	body, err := os.ReadFile("../../internal/otlp/testdata/claude_code_logs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(token string) int {
+		req, _ := http.NewRequest(http.MethodPost, "http://"+otlpAddr+"/v1/logs", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := post(o.ID + "." + strings.Repeat("x", 43)); code != 401 {
+		t.Errorf("an unknown token: %d", code)
+	}
+	if code := post(token); code != 200 {
+		t.Fatalf("export: %d", code)
+	}
+	count := func() (n int) {
+		_ = d.InOrg(ctx, o.ID, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT count(*) FROM usage_records WHERE member_id IS NOT NULL`).Scan(&n)
+		})
+		return n
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for count() != 2 {
+		if time.Now().After(deadline) {
+			stop()
+			t.Fatal("the export never became usage")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if code, out := stop(); code != 0 {
+		t.Errorf("exit %d: %s", code, out)
+	}
 }

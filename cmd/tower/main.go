@@ -26,8 +26,10 @@ import (
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/auth"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/config"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/db"
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/ingest"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/mail"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/org"
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/receiver"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/server"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/sim"
 )
@@ -240,11 +242,30 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stder
 	httpServer := &http.Server{Addr: cfg.Addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- httpServer.ListenAndServe() }()
 	logger.Info("listening", "addr", cfg.Addr, "base_url", cfg.BaseURL, "version", version, "sso", oidc != nil)
+
+	// Telemetry: the receiver stores what agents send, the processor turns it into usage.
+	var otlpServer *http.Server
+	if cfg.OTLPEnabled() {
+		otlpServer = &http.Server{Addr: cfg.OTLPAddr, Handler: receiver.New(receiver.Options{DB: d, Logger: logger}).Handler(),
+			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+		go func() { errc <- otlpServer.ListenAndServe() }()
+		logger.Info("receiving telemetry (OTLP/HTTP)", "addr", cfg.OTLPAddr)
+	}
+	procCtx, stopProcessor := context.WithCancel(ctx)
+	defer stopProcessor()
+	processorDone := make(chan struct{})
+	go func() {
+		defer close(processorDone)
+		(&ingest.Processor{DB: d, Log: logger}).Run(procCtx, 2*time.Second)
+	}()
+
 	select {
 	case err := <-errc:
+		stopProcessor()
+		<-processorDone
 		return err
 	case <-ctx.Done():
 	}
@@ -252,7 +273,12 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stder
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	err = httpServer.Shutdown(shutdownCtx)
+	if otlpServer != nil {
+		err = errors.Join(err, otlpServer.Shutdown(shutdownCtx))
+	}
 	srv.Wait()
+	stopProcessor()
+	<-processorDone
 	return err
 }
 

@@ -10,7 +10,10 @@ import (
 
 // Config is everything the server needs from outside.
 type Config struct {
-	Addr        string
+	Addr string
+	// OTLPAddr is where the telemetry receiver listens (OTLP over HTTP, conventionally port 4318). "off" turns the
+	// receiver off, for a deployment that runs it elsewhere or not at all.
+	OTLPAddr    string
 	DatabaseURL string
 	// BaseURL is how browsers reach the server, for example http://localhost:8080. Sign-in links and the OIDC
 	// redirect are built from it, and the cookie is marked Secure when it is https.
@@ -38,6 +41,7 @@ type Config struct {
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{
 		Addr:             orDefault(getenv("TOWER_ADDR"), ":8080"),
+		OTLPAddr:         orDefault(getenv("TOWER_OTLP_ADDR"), ":4318"),
 		DatabaseURL:      getenv("TOWER_DATABASE_URL"),
 		BaseURL:          strings.TrimRight(getenv("TOWER_BASE_URL"), "/"),
 		Secret:           getenv("TOWER_SECRET"),
@@ -52,6 +56,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	return c, c.Validate()
 }
+
+// OTLPEnabled reports whether the telemetry receiver should run.
+func (c Config) OTLPEnabled() bool { return c.OTLPAddr != "off" }
 
 // OIDCEnabled reports whether single sign-on is configured.
 func (c Config) OIDCEnabled() bool { return c.OIDCIssuer != "" }
