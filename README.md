@@ -2,80 +2,102 @@
 
 One budget for every AI tool a company uses.
 
-Companies hand engineers Claude Code, Codex, Cursor, GitHub Copilot and API keys at the same time. Each tool has its
-own console, its own bill and its own idea of a user, so nobody can say who used how much this week, which team will
-overrun, or whether a heavy user is productive or wasteful. This project collects usage from every tool, attributes it
-to people and teams, finds waste, divides one budget by need rather than by use, and enforces it where an enforcement
-point exists.
+| The problem | What this project does |
+|---|---|
+| Claude Code, Codex, Cursor, Copilot and API keys each have their own console and bill | Collects usage from all of them into one place |
+| Nobody can say who used how much this week | Usage per person and per team, by day |
+| A heavy user looks the same as a wasteful one | Finds waste, with the evidence (planned) |
+| Budgets are set by guess | Divides one budget by need, not by past use (planned) |
+| Limits live in each vendor's console | Enforces where a vendor or a proxy allows it (planned) |
 
-It is a personal project and will not be released. The bar is the best system I can design, not the smallest one that
-ships. It costs nothing to run: no API keys, no paid services. A simulator and mock vendor APIs stand in for the real
-ones, and a real key plugs in later by configuration.
+A personal project that will not be released. It costs nothing to run: no API keys, no paid services. A simulator and
+mock vendor APIs stand in for the real ones.
 
 <p>
   <img src="docs/images/design-overview-light.png" width="49%" alt="Overview screen, light theme">
   <img src="docs/images/design-overview-dark.png" width="49%" alt="Overview screen, dark theme">
 </p>
 
-*The overview from the milestone 0 design (a clickable mockup in [design/](design/index.html)). The real screens arrive
-in milestone 3.*
+*Milestone 0 mockup ([design/](design/index.html)). It is being redone before any screen is built.*
 
 ## Status
 
-| # | Milestone | State |
-|---|---|---|
-| 0 | Design: spec and mockups of 11 screens | done |
-| 1 | Foundation: schema, tenancy, sign-in, roles, audit log, simulated company | **done** |
-| 2 | Ingest: OTLP receiver, normalizer, identity resolution, pricing, rollups | next |
-| 3 to 10 | Screens, vendor connectors, budgets, enforcement, savings, adaptive allocation, finance and API, hardening | planned |
+| Layer | State |
+|---|---|
+| Database: tenancy, audit log, usage storage | built |
+| Sign-in (email link, single sign-on) and roles | built |
+| Telemetry receiver and pipeline (Claude Code; Gemini CLI unverified) | built |
+| Simulated company and its telemetry | built |
+| Admin JSON API (units, members, seats, sources, identities) | built |
+| Screens | **not built**, only a clickable mockup |
+| Analytics queries behind the screens | milestone 3 |
+| Vendor connectors (Anthropic, OpenAI, Copilot, Cursor) | milestone 4 |
+| Budgets, requests, alerts | milestone 5 |
+| Enforcement through a proxy and vendor limits | milestone 6 |
+| Savings findings, adaptive allocation | milestones 7 and 8 |
 
-The full plan is [SPEC.md](SPEC.md). Every vendor fact in it is marked verified (with the date and the documentation
-page) or unverified.
+So this is a working back end, not yet a full-stack product. The plan is [SPEC.md](SPEC.md); every vendor fact in it is
+marked verified (with date and page) or unverified.
 
 ## What works today
 
-- **Multi-organization from the first table.** Row level security in PostgreSQL scopes every query to one
-  organization; the application runs as a role that cannot switch it off.
-- **Sign in without passwords:** an emailed link (one use, 15 minutes, confirmed on a page so mail scanners cannot use
-  it up) or single sign-on through OpenID Connect with PKCE. Keycloak runs in the local stack.
-- **Roles with scope:** owner, finance, manager, admin and member, each limited to a subtree of the company tree. An
-  admin cannot make anyone an owner, and the last owner cannot be removed.
-- **An audit log that shows tampering:** every change is recorded in the same transaction, append-only and
-  hash-chained. `tower audit-verify` finds the first altered entry.
-- **A simulated company:** `tower seed` creates 312 people in 4 departments and 12 teams, with roles and seats, the same
-  way every time for a given seed.
+| | |
+|---|---|
+| **Tenancy** | PostgreSQL row level security scopes every query to one organization; the app role cannot turn it off |
+| **Sign-in** | An emailed link (one use, 15 minutes, confirm page so mail scanners cannot use it up) or OpenID Connect with PKCE |
+| **Roles** | Owner, finance, manager, admin, member, each limited to a subtree of the company |
+| **Audit log** | Append-only and hash-chained; `tower audit-verify` finds the first altered entry |
+| **Telemetry** | OTLP over HTTP with a token per source; only allow-listed fields are kept, no prompts or code |
+| **Identity** | Matched by email, then by a link; the rest waits in a queue and moves when mapped |
+| **Cost** | The tool's own figure, else a (simulated) price table; one signal counts so nothing is counted twice |
+| **Rollups** | Hourly and daily, rebuilt from the records so they cannot drift |
 
 ## Try it
 
 You need Docker and Go.
 
-```sh
-make stack-up        # Postgres, a mail catcher, Keycloak and the server
-open http://localhost:8080
-```
+1. Start everything:
+   ```sh
+   make stack-up
+   ```
+2. Fill it with a month of simulated usage:
+   ```sh
+   make simulate
+   ```
+3. Open http://localhost:8080 and sign in as `lena.novak@kestrel.example` (password `demo`) or by email link at
+   http://localhost:8025.
+4. Look at what arrived: [docs/ingest.md](docs/ingest.md#storage) lists the tables, [docs/api.md](docs/api.md) the calls.
 
-Sign in with the email link (read it at http://localhost:8025) or with single sign-on as `lena.novak@kestrel.example`,
-password `demo`. [docs/running.md](docs/running.md) lists the demo people, the settings and every command.
+Real Claude Code works too: [connect it in a few lines](docs/ingest.md#connect-claude-code).
 
-```sh
-make db-up           # a throwaway PostgreSQL for the tests
-make check           # format, vet, staticcheck, errcheck, gosec and the tests with the race detector
-make smoke           # with the stack up: sign in by email link and by single sign-on
-```
+## Common tasks
 
-## How it is built
+| To do this | Run |
+|---|---|
+| Start, stop the whole stack | `make stack-up`, `make stack-down` |
+| Send simulated usage (a week) | `make simulate DAYS=7` |
+| Start a test database | `make db-up` |
+| Run everything CI runs | `make check` |
+| Check the stack as a person would use it | `make smoke` |
+| Check the audit chain | `tower audit-verify -org kestrel-labs` |
 
-Go, PostgreSQL, one static binary. The interface (React and TypeScript, embedded in the binary) comes in milestone 3.
+## Docs
 
 | | |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | tenancy, sign-in, permissions, the audit chain, the simulator |
-| [docs/api.md](docs/api.md) | the JSON API of the foundation |
-| [docs/security.md](docs/security.md) | what is defended, how, and what is not |
+| [docs/ingest.md](docs/ingest.md) | telemetry to usage: connect, what is kept, who it belongs to, cost, limits |
+| [docs/architecture.md](docs/architecture.md) | tenancy, sign-in, permissions, audit chain, the simulator |
+| [docs/api.md](docs/api.md) | the JSON API and the receiver |
+| [docs/security.md](docs/security.md) | what is defended, with the test, and what is not |
 | [docs/running.md](docs/running.md) | settings, commands, the local stack, the demo people |
 | [docs/decisions/](docs/decisions/README.md) | why it is built this way |
 | [docs/roadmap.md](docs/roadmap.md) | milestones and what each one proves |
 
-The tests run against a real PostgreSQL, because row level security, the audit trigger and the migrations are the
-database's work and a mock would only repeat what I believe about it. CI runs them, the linters, a vulnerability scan,
-and a job that starts the whole compose stack and signs in through both paths.
+## How it is built
+
+| | |
+|---|---|
+| Language | Go, one static binary |
+| Database | PostgreSQL 16, tested against a real server (no mocks of the database) |
+| Interface | React and TypeScript embedded in the binary, from milestone 3 |
+| CI | format, vet, staticcheck, errcheck, gosec, tests with the race detector (85% coverage gate), a vulnerability scan, and a job that starts the whole stack and signs in both ways |

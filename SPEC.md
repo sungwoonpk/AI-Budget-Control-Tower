@@ -1,7 +1,7 @@
 # SPEC: AI Budget Control Tower
 
 One budget for every AI tool a company uses.
-Status: 9 December 2026. Milestone 0 (design) and milestone 1 (foundation) are built; see docs/roadmap.md. The rest is design.
+Status: 9 December 2026. Milestones 0 (design), 1 (foundation) and 2 (ingest) are built; see docs/roadmap.md. The rest is design.
 A personal project: it will not be released or sold. The bar is the best system we can design, not the smallest one that ships.
 
 ---

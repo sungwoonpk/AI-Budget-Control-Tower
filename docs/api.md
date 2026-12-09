@@ -1,4 +1,4 @@
-# API of the foundation
+# API
 
 JSON over HTTP under `/api/v1`. Sign in first (see [architecture.md](architecture.md#sign-in)); the session cookie
 authenticates every call.
@@ -49,7 +49,37 @@ authenticates every call.
 | `DELETE /api/v1/members/{id}/roles/{grant}` | `roles.write` | `204`; the last owner cannot be removed |
 | `POST /api/v1/members/{id}/seats` | `seats.write` in the unit | `{tool_id, monthly_cost_cents, started_on?}` |
 | `POST /api/v1/seats/{id}/close` | `seats.write` in the unit | `{ended_on?}`; `204` |
+| `GET /api/v1/tools` | `ingest.read` | every tool, whether this organization enabled it, and which signal counts (`events` or `metrics`) |
+| `POST /api/v1/tools/{id}/enable` | `ingest.write` | `204` |
+| `PUT /api/v1/tools/{id}/usage-source` | `ingest.write` | `{usage_source: "events" \| "metrics"}`; `204` |
+| `GET /api/v1/sources` | `ingest.read` | token hint, last delivery, last problem; never the token |
+| `POST /api/v1/sources` | `ingest.write` | `{tool_id, name}`; `201` with `{source, token}`. **The token is shown once.** |
+| `POST /api/v1/sources/{id}/revoke` | `ingest.write` | `204`; what it delivered stays |
+| `GET /api/v1/prices` | `ingest.read` | the newest price table, with `simulated` |
+| `GET /api/v1/identities/unmatched` | `ingest.read` | identities no member matched, with records, tokens, cost and tools |
+| `POST /api/v1/identities/map` | `ingest.write` | `{identity_key, member_id}`; the usage moves; `{records_moved}` |
+| `POST /api/v1/identities/unmap` | `ingest.write` | `{identity_key}`; undoes a mapping made by an administrator |
+| `POST /api/v1/identities/status` | `ingest.write` | `{identity_key, status: "open" \| "ignored"}` |
 | `GET /api/v1/audit` | `audit.read`, organization-wide | `?limit=&before=` (a sequence number); newest first |
 | `GET /api/v1/audit/verify` | `audit.read`, organization-wide | `{intact, first_broken_seq}` |
+
+Finance can read (`ingest.read`) but not change; managers and members cannot see how telemetry is collected.
+
+## Telemetry receiver
+
+A separate listener, `TOWER_OTLP_ADDR` (default `:4318`). OTLP over HTTP, as the OpenTelemetry protocol specifies.
+
+| | |
+|---|---|
+| `POST /v1/logs`, `POST /v1/metrics` | `Authorization: Bearer <source token>`; `application/x-protobuf` or `application/json`; optional `Content-Encoding: gzip`; at most 16 MiB |
+| `GET /healthz` | liveness |
+
+| Answer | Meaning |
+|---|---|
+| 200, empty body | everything taken (or already had) |
+| 200 with `partialSuccess` | some records refused, with the reason; the sender must not retry those |
+| 401 | unknown or revoked token |
+| 413 / 415 / 400 | too large / wrong content type / not a valid export |
+| 429, 503 | slow down / try again; both carry `Retry-After` |
 
 An OpenAPI description, kept true by a test, arrives with the public API in milestone 9.

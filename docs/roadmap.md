@@ -7,7 +7,7 @@ and docs written, and has a demo against the simulator.
 |---|---|---|---|
 | 0 | Design | done | The product's screens, light and dark, reviewed before any frontend exists |
 | 1 | Foundation | done | One organization cannot see another; sign-in without passwords; roles with scope; an audit log that shows tampering; a simulated company |
-| 2 | Ingest | next | Real telemetry (Claude Code and Gemini mappings) lands as normalized usage records, with identity resolution and no content stored |
+| 2 | Ingest | done | Real telemetry (Claude Code and Gemini mappings) lands as normalized usage records, with identity resolution and no content stored |
 | 3 | See it | planned | The overview, explorer, teams, people and my-usage screens on real data, with the chart layer |
 | 4 | Vendor connectors | planned | Mock and real connectors, reconciled against telemetry |
 | 5 | Budgets | planned | Budget tree, policies, increase requests, thresholds and alerts |
@@ -22,3 +22,11 @@ and docs written, and has a demo against the simulator.
 - Anchor the audit chain's latest hash outside the database (milestone 10).
 - A proxy-aware rate limit (needed before any deployment behind a reverse proxy).
 - Retries for the sign-in email (milestone 5, with the job table).
+
+## Left from milestone 2
+
+- Verify the Gemini CLI mapping against a real capture (needs the CLI and a login, which costs nothing but time).
+- gRPC for OTLP, only if an agent we support cannot send HTTP.
+- Organization time zones for daily rollups (days are UTC today).
+- Re-pricing records when a new price table version is published (milestone 9, with price table versions).
+- A proxy-aware limit for the receiver, with the one for sign-in.

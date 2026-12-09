@@ -1,16 +1,32 @@
-# Architecture of the foundation
+# Architecture
 
-This is milestone 1: what exists, and why it is shaped this way. The product-wide design is in [SPEC.md](../SPEC.md).
+What exists after milestone 2, and why it is shaped this way. The product-wide design is in [SPEC.md](../SPEC.md).
 
 ```
-browser ──► server (Go) ──► PostgreSQL
-            │  sign-in pages, JSON API        row level security, audit trigger
-            │  sessions, CSRF, permissions
+browser ──► server (Go, :8080) ───┐
+            sign-in pages, JSON API │
+            sessions, CSRF, roles   ├──► PostgreSQL
+                                    │    row level security, audit trigger,
+agents ───► receiver (:4318) ───────┤    partitioned usage records
+            OTLP over HTTP          │
+                                    │
+            processor (in the same  │
+            process) ───────────────┘
             ├──► mail (SMTP, a mail catcher locally)
             └──► identity provider (OpenID Connect, Keycloak locally)
 ```
 
-One binary, `tower`, with four commands: `serve`, `migrate`, `seed`, `audit-verify`.
+One binary, `tower`, with six commands: `serve`, `migrate`, `seed`, `simulate`, `audit-verify`, `version`. `serve` runs the
+web server, the telemetry receiver and the processor.
+
+| Package | Does |
+|---|---|
+| `internal/otlp` | decodes OTLP, applies the privacy allow-list, maps Claude Code and Gemini CLI to facts |
+| `internal/receiver` | the HTTP endpoints agents send to: auth, limits, partial success |
+| `internal/ingest` | inbox, normalizer, identity resolution, pricing, rollups, the processor |
+| `internal/server` | sign-in pages and the JSON API |
+| `internal/org`, `internal/auth`, `internal/audit` | the company, who may do what, the tamper-evident log |
+| `internal/sim` | the simulated company and its telemetry |
 
 ## Tenancy
 
@@ -114,6 +130,16 @@ The hash is computed in SQL, over the stored values, so the application and the 
 serialize an entry. A hash held only in the same database cannot protect against someone who can rewrite the whole
 table; anchoring the latest hash outside the database is on the milestone 10 list.
 
+## Ingest
+
+Telemetry is a separate listener (`TOWER_OTLP_ADDR`) because it has a different caller and different rules: a bearer
+token per source instead of a session cookie, no CSRF, and bodies up to 16 MiB. The details, the data model and every
+failure behavior are in [ingest.md](ingest.md). The choices that are not obvious:
+
+- **The privacy rule is one allow-list in one file**, applied before anything is stored ([0007](decisions/0007-privacy-allow-list.md)).
+- **Receive and process are separate steps** and rollups are rebuilt, never incremented ([0006](decisions/0006-inbox-then-processor-rebuildable-rollups.md)).
+- **One signal counts for tokens and cost**, events by default, so nothing is counted twice ([0008](decisions/0008-events-or-metrics-never-both.md)).
+
 ## The simulator
 
 `internal/sim` generates a company from a seed: a tree of 4 departments and 12 teams, people with roles (one owner, two
@@ -122,3 +148,9 @@ the tools that are priced per seat. The same seed always gives the same company,
 and demos agree. Seat prices are simulation settings, not claims about any vendor's price list.
 
 `sim.Load` writes it through the same store functions the API uses, so the simulated company also exercises the audit log.
+
+`sim.GenerateUsage` adds the telemetry: for each person who uses Claude Code, real OTLP exports (events and metrics) with a
+weekday rhythm, quiet holidays, a heavy-tailed spread between people, lighter first weeks, nothing after a leaver's last
+day, and a few people whose telemetry carries a personal address so the unmatched queue has something in it. Each
+person's behavior comes from the seed and their own key, so adding a person changes no one else. `tower simulate`
+sends it to a running receiver the way a fleet of laptops would; `make simulate` does so in the compose stack.
