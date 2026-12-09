@@ -347,3 +347,18 @@ func TestDecodingLimitsAndEncodings(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestTwoPeoplesIdenticalCountersAreTwoDataPoints(t *testing.T) {
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	point := func(email string) *metrics.ResourceMetrics {
+		dp := &metrics.NumberDataPoint{StartTimeUnixNano: uint64(at.Add(-time.Minute).UnixNano()), TimeUnixNano: uint64(at.UnixNano()),
+			Value: &metrics.NumberDataPoint_AsDouble{AsDouble: 1}}
+		return &metrics.ResourceMetrics{Resource: resourceOf([]*common.KeyValue{kvStr("user.email", email)}),
+			ScopeMetrics: []*metrics.ScopeMetrics{{Metrics: []*metrics.Metric{{Name: "claude_code.session.count", Data: &metrics.Metric_Sum{
+				Sum: &metrics.Sum{AggregationTemporality: metrics.AggregationTemporality_AGGREGATION_TEMPORALITY_DELTA, DataPoints: []*metrics.NumberDataPoint{dp}}}}}}}}
+	}
+	res := MapMetrics(&colmetrics.ExportMetricsServiceRequest{ResourceMetrics: []*metrics.ResourceMetrics{point("a@x.test"), point("b@x.test")}})
+	if len(res.Facts) != 2 || res.Facts[0].RecordID == res.Facts[1].RecordID {
+		t.Errorf("the second person's counter would be dropped as a duplicate: %+v", res.Facts)
+	}
+}

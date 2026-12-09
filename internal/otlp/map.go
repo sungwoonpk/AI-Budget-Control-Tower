@@ -254,8 +254,8 @@ func MapMetrics(req *colmetrics.ExportMetricsServiceRequest) *Result {
 // and the time is unique; the request id separates the attempts of one request.
 func eventID(f Fact, recAttrs map[string]any, nanos uint64) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s|%s|%s|%d|%s|%s", f.Tool, f.Kind, f.Name, str(recAttrs, attrSession), str(recAttrs, "event.sequence"),
-		nanos, str(recAttrs, "request_id"), str(recAttrs, "attempt"))
+	fmt.Fprintf(h, "%s|%s|%s|%s|%s|%d|%s|%s|%s|%s|%s", f.Tool, f.Kind, f.Name, str(recAttrs, attrSession), str(recAttrs, "event.sequence"),
+		nanos, str(recAttrs, "request_id"), str(recAttrs, "attempt"), f.Email, f.AccountUUID, f.Device)
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
@@ -267,7 +267,8 @@ func metricID(f Fact, dpAttrs map[string]any, start, end uint64) string {
 	}
 	sort.Strings(keys)
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s|%d|%d|%v", f.Tool, f.Kind, f.Name, start, end, f.Value)
+	// The sender is part of the series: two people's identical counters over the same interval are two data points.
+	fmt.Fprintf(h, "%s|%s|%s|%d|%d|%v|%s|%s|%s|%s", f.Tool, f.Kind, f.Name, start, end, f.Value, f.Email, f.AccountUUID, f.Device, f.SessionHash)
 	for _, k := range keys {
 		fmt.Fprintf(h, "|%s=%v", k, dpAttrs[k])
 	}
