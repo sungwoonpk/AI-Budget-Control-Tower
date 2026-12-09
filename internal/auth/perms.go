@@ -134,3 +134,14 @@ func (id Identity) MayChangeRole(role string) bool {
 	}
 	return true
 }
+
+// Permissions lists everything the member's roles carry, in a fixed order.
+func (id Identity) Permissions() []Permission {
+	var out []Permission
+	for _, p := range all {
+		if id.Has(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}

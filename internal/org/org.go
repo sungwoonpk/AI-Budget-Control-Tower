@@ -148,3 +148,13 @@ func EnableTool(ctx context.Context, tx pgx.Tx, op Op, toolID string) error {
 		TargetType: "tool", TargetID: toolID, After: map[string]string{"tool_id": toolID}})
 	return err
 }
+
+// OrganizationByID returns an organization by id.
+func OrganizationByID(ctx context.Context, d *db.DB, id string) (Organization, error) {
+	var o Organization
+	err := d.Anon(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT id::text, slug, name, currency FROM organizations WHERE id = $1::uuid", id).
+			Scan(&o.ID, &o.Slug, &o.Name, &o.Currency)
+	})
+	return o, mapErr(err)
+}

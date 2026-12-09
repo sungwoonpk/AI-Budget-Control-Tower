@@ -44,3 +44,12 @@ func parseToken(token string) (orgID, secret string, err error) {
 
 // equal compares two secrets without leaking where they differ.
 func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
+// ParseToken checks that a token has the right shape. It does not check the database.
+func ParseToken(token string) (orgID string, err error) {
+	orgID, _, err = parseToken(token)
+	return orgID, err
+}
+
+// Equal compares two secrets without leaking where they differ.
+func Equal(a, b string) bool { return equal(a, b) }

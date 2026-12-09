@@ -1,0 +1,68 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+var good = map[string]string{
+	"TOWER_DATABASE_URL": "postgres://u:p@localhost/db",
+	"TOWER_BASE_URL":     "http://localhost:8080/",
+	"TOWER_SECRET":       strings.Repeat("s", 32),
+	"TOWER_SMTP_ADDR":    "localhost:1025",
+}
+
+func with(over map[string]string) map[string]string {
+	m := map[string]string{}
+	for k, v := range good {
+		m[k] = v
+	}
+	for k, v := range over {
+		m[k] = v
+	}
+	return m
+}
+
+func TestLoadAcceptsAGoodConfig(t *testing.T) {
+	c, err := Load(env(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Addr != ":8080" || c.BaseURL != "http://localhost:8080" || c.CookieSecure() || c.OIDCEnabled() {
+		t.Errorf("unexpected: %+v", c)
+	}
+	c, err = Load(env(with(map[string]string{"TOWER_BASE_URL": "https://tower.example.test"})))
+	if err != nil || !c.CookieSecure() {
+		t.Errorf("https: %+v %v", c, err)
+	}
+}
+
+func TestLoadRefusesBrokenConfigs(t *testing.T) {
+	cases := map[string]map[string]string{
+		"no database":                {"TOWER_DATABASE_URL": ""},
+		"no base url":                {"TOWER_BASE_URL": ""},
+		"base url with a path":       {"TOWER_BASE_URL": "http://localhost:8080/app"},
+		"base url that is not http":  {"TOWER_BASE_URL": "ftp://localhost"},
+		"short secret":               {"TOWER_SECRET": "short"},
+		"no mail":                    {"TOWER_SMTP_ADDR": ""},
+		"both mail modes":            {"TOWER_DEV_LOG_MAIL": "1"},
+		"half an OIDC setup":         {"TOWER_OIDC_ISSUER": "http://idp.test"},
+		"OIDC secret without issuer": {"TOWER_OIDC_CLIENT_SECRET": "x"},
+	}
+	for name, over := range cases {
+		if _, err := Load(env(with(over))); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// Dev log mail alone is fine.
+	if _, err := Load(env(with(map[string]string{"TOWER_SMTP_ADDR": "", "TOWER_DEV_LOG_MAIL": "1"}))); err != nil {
+		t.Errorf("dev log mail: %v", err)
+	}
+	// Every problem is reported at once.
+	_, err := Load(env(map[string]string{}))
+	if err == nil || !strings.Contains(err.Error(), "TOWER_DATABASE_URL") || !strings.Contains(err.Error(), "TOWER_SECRET") {
+		t.Errorf("combined error: %v", err)
+	}
+}
