@@ -3,6 +3,7 @@
 //	tower serve [-migrate]      run the server
 //	tower migrate               apply database migrations and exit
 //	tower seed [flags]          load the simulated company into the database
+//	tower simulate [flags]      send simulated Claude Code telemetry for that company to the receiver
 //	tower audit-verify -org X   check an organization's audit chain
 //	tower version
 package main
@@ -17,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -56,6 +58,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		err = migrate(ctx, getenv, stdout)
 	case "seed":
 		err = seed(ctx, args[1:], getenv, stdout)
+	case "simulate":
+		err = simulate(ctx, args[1:], getenv, stdout)
 	case "audit-verify":
 		err = auditVerify(ctx, args[1:], getenv, stdout)
 	case "version":
@@ -80,6 +84,7 @@ func usage(w io.Writer) {
   serve [-migrate]        run the server (settings come from TOWER_* variables, see docs/running.md)
   migrate                 apply database migrations and exit
   seed [flags]            load the simulated company (tower seed -h for flags)
+  simulate [flags]        send simulated telemetry to the receiver (tower simulate -h for flags)
   audit-verify -org SLUG  check an organization's audit chain
   version                 print the version
 `)
@@ -249,7 +254,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stder
 	// Telemetry: the receiver stores what agents send, the processor turns it into usage.
 	var otlpServer *http.Server
 	if cfg.OTLPEnabled() {
-		otlpServer = &http.Server{Addr: cfg.OTLPAddr, Handler: receiver.New(receiver.Options{DB: d, Logger: logger}).Handler(),
+		otlpServer = &http.Server{Addr: cfg.OTLPAddr, Handler: receiver.New(receiver.Options{DB: d, Logger: logger,
+			Window: ingest.Window{MaxAge: cfg.IngestMaxAge, MaxAhead: ingest.DefaultWindow.MaxAhead}}).Handler(),
 			ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 		go func() { errc <- otlpServer.ListenAndServe() }()
 		logger.Info("receiving telemetry (OTLP/HTTP)", "addr", cfg.OTLPAddr)
@@ -300,4 +306,77 @@ func discoverOIDC(ctx context.Context, cfg config.Config, logger *slog.Logger) (
 		}
 	}
 	return nil, lastErr
+}
+
+func simulate(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
+	ucfg := sim.DefaultUsageConfig(time.Now().UTC().Truncate(24 * time.Hour))
+	fs := flag.NewFlagSet("simulate", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	slug := fs.String("org", "", "organization slug (required)")
+	endpoint := fs.String("endpoint", "http://localhost:4318", "the receiver's address")
+	token := fs.String("token", "", "a source token; without one a source named \"simulator\" is created")
+	fs.IntVar(&ucfg.Days, "days", ucfg.Days, "days of history, ending yesterday; the receiver takes 35 unless TOWER_INGEST_MAX_AGE is raised")
+	fs.Uint64Var(&ucfg.Seed, "seed", ucfg.Seed, "random seed")
+	fs.Float64Var(&ucfg.Scale, "scale", ucfg.Scale, "multiplier on requests per active day")
+	fs.Float64Var(&ucfg.Adoption, "adoption", ucfg.Adoption, "share of people who use Claude Code")
+	fs.Float64Var(&ucfg.PersonalShare, "personal", ucfg.PersonalShare, "share of users whose telemetry carries a personal address")
+	if err := fs.Parse(args); err != nil || *slug == "" || ucfg.Days < 1 {
+		return errors.New("usage: tower simulate -org SLUG [-endpoint URL] [-token T] [-days N] [-seed N] [-scale X] [-adoption X] [-personal X]")
+	}
+	d, err := openDB(ctx, getenv)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	o, err := org.OrganizationBySlug(ctx, d, *slug)
+	if err != nil {
+		return fmt.Errorf("organization %q: %w", *slug, err)
+	}
+	var people []sim.UsagePerson
+	err = d.InOrg(ctx, o.ID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id::text, email, name, COALESCE(started_on, DATE '2020-01-01'), ended_on FROM members ORDER BY created_at, id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p sim.UsagePerson
+			if err := rows.Scan(&p.Key, &p.Email, &p.Name, &p.StartedOn, &p.EndedOn); err != nil {
+				return err
+			}
+			people = append(people, p)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return err
+	}
+	if len(people) == 0 {
+		return fmt.Errorf("%s has no members; run tower seed first", o.Slug)
+	}
+	if *token == "" {
+		op := org.Op{OrgID: o.ID, Actor: audit.System("simulator")}
+		err = d.InOrg(ctx, o.ID, func(tx pgx.Tx) error {
+			if err := org.EnableTool(ctx, tx, op, "claude_code"); err != nil {
+				return err
+			}
+			_, *token, err = ingest.CreateSource(ctx, tx, op, "claude_code", "simulator "+time.Now().UTC().Format("2006-01-02 15:04"))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "created a source for this run; revoke it from the sources page when you are done")
+	}
+	sender := &sim.Sender{Endpoint: *endpoint, Token: *token, Client: &http.Client{Timeout: 60 * time.Second}}
+	sum, err := sim.GenerateUsage(people, ucfg, func(e sim.Export) error { return sender.Send(ctx, e) })
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "sent %d requests and %d errors from %d people (%d with a personal address) in %d exports, %s to %s\n",
+		sum.Requests, sum.Errors, sum.Users, sum.PersonalAddresses, sum.Exports, sum.From.Format("2006-01-02"), sum.To.AddDate(0, 0, -1).Format("2006-01-02"))
+	if sender.Rejected > 0 {
+		fmt.Fprintf(stdout, "the receiver refused %d records: %s\n", sender.Rejected, strings.Join(sender.Messages, "; "))
+	}
+	return nil
 }

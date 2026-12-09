@@ -176,10 +176,10 @@ func MapLogs(req *collogs.ExportLogsServiceRequest) *Result {
 					res.drop("event not used") // never the name: it is chosen by the sender
 					continue
 				}
-				at := time.Unix(0, int64(lr.GetTimeUnixNano()))
+				at := unixNano(lr.GetTimeUnixNano())
 				if lr.GetTimeUnixNano() == 0 {
 					if lr.GetObservedTimeUnixNano() != 0 {
-						at = time.Unix(0, int64(lr.GetObservedTimeUnixNano()))
+						at = unixNano(lr.GetObservedTimeUnixNano())
 					} else {
 						res.reject(1, "a log record has no timestamp")
 						continue
@@ -238,7 +238,7 @@ func MapMetrics(req *colmetrics.ExportMetricsServiceRequest) *Result {
 						continue
 					}
 					dpAttrs := attrs(dp.GetAttributes())
-					f := Fact{Tool: tool, Kind: KindMetric, Name: name, At: time.Unix(0, int64(dp.GetTimeUnixNano())).UTC(),
+					f := Fact{Tool: tool, Kind: KindMetric, Name: name, At: unixNano(dp.GetTimeUnixNano()),
 						Attrs: keep(allowed, dpAttrs), Value: v}
 					identify(&f, merge(resource, dpAttrs))
 					f.RecordID = metricID(f, dpAttrs, dp.GetStartTimeUnixNano(), dp.GetTimeUnixNano())
@@ -273,4 +273,13 @@ func metricID(f Fact, dpAttrs map[string]any, start, end uint64) string {
 		fmt.Fprintf(h, "|%s=%v", k, dpAttrs[k])
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// unixNano is a protobuf nanosecond timestamp as a time. A value beyond what an int64 holds (the year 2262) is clamped
+// to the largest, which the receiver's time window then refuses as far in the future, instead of wrapping to the past.
+func unixNano(n uint64) time.Time {
+	if n > math.MaxInt64 {
+		n = math.MaxInt64
+	}
+	return time.Unix(0, int64(n)).UTC() // #nosec G115 -- clamped above
 }

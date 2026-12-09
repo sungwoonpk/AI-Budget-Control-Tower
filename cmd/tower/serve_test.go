@@ -20,6 +20,7 @@ import (
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/db"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/ingest"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/org"
+	"github.com/sungwoonpk/ai-budget-control-tower/internal/sim"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/testdb"
 	"github.com/sungwoonpk/ai-budget-control-tower/internal/testidp"
 )
@@ -235,5 +236,69 @@ func TestTelemetryFlowsFromTheReceiverToUsage(t *testing.T) {
 	}
 	if code, out := stop(); code != 0 {
 		t.Errorf("exit %d: %s", code, out)
+	}
+}
+
+func TestSimulateSendsTelemetryToARunningServer(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cfg := sim.DefaultConfig()
+	cfg.People = 60
+	company, err := sim.Generate(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := sim.Load(ctx, d, company)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otlpAddr := freeAddr(t)
+	_, stop := startServerOn(t, d, map[string]string{"TOWER_OTLP_ADDR": otlpAddr})
+	env := map[string]string{"TOWER_DATABASE_URL": d.Pool().Config().ConnString()}
+	getenv := func(k string) string { return env[k] }
+
+	var out, errOut bytes.Buffer
+	args := []string{"simulate", "-org", o.Slug, "-endpoint", "http://" + otlpAddr, "-days", "4", "-scale", "0.2"}
+	if code := run(ctx, args, getenv, &out, &errOut); code != 0 {
+		stop()
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "sent ") || !strings.Contains(out.String(), "created a source") {
+		t.Errorf("output: %s", out.String())
+	}
+	total := func() (n int) {
+		_ = d.InOrg(ctx, o.ID, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT COALESCE(sum(requests), 0)::int FROM usage_records`).Scan(&n)
+		})
+		return n
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for total() == 0 {
+		if time.Now().After(deadline) {
+			stop()
+			t.Fatal("the simulated telemetry never became usage")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if code, log := stop(); code != 0 {
+		t.Errorf("exit %d: %s", code, log)
+	}
+
+	// The command refuses what it cannot do.
+	for name, args := range map[string][]string{
+		"no org":       {"simulate"},
+		"unknown org":  {"simulate", "-org", "nobody"},
+		"bad days":     {"simulate", "-org", o.Slug, "-days", "0"},
+		"unreachable":  {"simulate", "-org", o.Slug, "-endpoint", "http://127.0.0.1:1", "-days", "1"},
+		"unknown flag": {"simulate", "-nope"},
+		"bad token":    {"simulate", "-org", o.Slug, "-endpoint", "http://" + otlpAddr, "-token", "nope", "-days", "1"},
+	} {
+		var o2, e2 bytes.Buffer
+		if code := run(ctx, args, getenv, &o2, &e2); code == 0 {
+			t.Errorf("%s: succeeded: %s", name, o2.String())
+		}
 	}
 }

@@ -58,7 +58,7 @@ func ReadBody(body io.Reader, contentEncoding string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("otlp: bad gzip body: %w", err)
 		}
-		defer zr.Close()
+		defer func() { _ = zr.Close() }()
 		r = zr
 	default:
 		return nil, fmt.Errorf("otlp: unsupported content encoding %q", contentEncoding)

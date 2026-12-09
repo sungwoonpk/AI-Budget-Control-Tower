@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -120,13 +121,13 @@ func GenerateUsage(people []UsagePerson, cfg UsageConfig, emit func(Export) erro
 	end := time.Date(cfg.End.Year(), cfg.End.Month(), cfg.End.Day(), 0, 0, 0, 0, time.UTC)
 	start := end.AddDate(0, 0, -cfg.Days)
 	sum := UsageSummary{From: start, To: end}
-	vendorOrg := uuidFrom(rand.New(rand.NewPCG(cfg.Seed, 0xA11CE)))
+	vendorOrg := uuidFrom(rand.New(rand.NewPCG(cfg.Seed, 0xA11CE))) // #nosec G404 -- simulated data, not a secret
 
 	var users []*user
 	for _, p := range people {
 		h := fnv.New64a()
 		_, _ = h.Write([]byte(p.Key))
-		rng := rand.New(rand.NewPCG(cfg.Seed, h.Sum64()))
+		rng := rand.New(rand.NewPCG(cfg.Seed, h.Sum64())) // #nosec G404 -- simulated data, not a secret
 		if rng.Float64() >= cfg.Adoption {
 			continue
 		}
@@ -395,18 +396,17 @@ func lognormal(rng *rand.Rand, median, sigma float64) float64 {
 func clamp(v, lo, hi float64) float64 { return math.Min(hi, math.Max(lo, v)) }
 
 func randHex(rng *rand.Rand, n int) string {
-	b := make([]byte, n)
-	for i := range b {
-		b[i] = byte(rng.UintN(256))
+	b := make([]byte, (n+7)/8*8)
+	for i := 0; i < len(b); i += 8 {
+		binary.LittleEndian.PutUint64(b[i:], rng.Uint64())
 	}
-	return hex.EncodeToString(b)
+	return hex.EncodeToString(b[:n])
 }
 
 func uuidFrom(rng *rand.Rand) string {
 	var b [16]byte
-	for i := range b {
-		b[i] = byte(rng.UintN(256))
-	}
+	binary.LittleEndian.PutUint64(b[:8], rng.Uint64())
+	binary.LittleEndian.PutUint64(b[8:], rng.Uint64())
 	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 	h := hex.EncodeToString(b[:])
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]

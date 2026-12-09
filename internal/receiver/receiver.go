@@ -183,7 +183,7 @@ func (r *Receiver) export(k kind) http.HandlerFunc {
 		} else {
 			w.Header().Set("Content-Type", "application/x-protobuf")
 		}
-		_, _ = w.Write(enc)
+		_, _ = w.Write(enc) // #nosec G705 -- the body is our own encoding of a fixed response message, not sender text
 	}
 }
 

@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -38,6 +39,17 @@ func TestLoadAcceptsAGoodConfig(t *testing.T) {
 	}
 	if c, err := Load(env(with(map[string]string{"TOWER_OTLP_ADDR": "off"}))); err != nil || c.OTLPEnabled() {
 		t.Errorf("off: %+v %v", c, err)
+	}
+	if c.IngestMaxAge != 35*24*time.Hour {
+		t.Errorf("the default window is 35 days: %v", c.IngestMaxAge)
+	}
+	if c, err := Load(env(with(map[string]string{"TOWER_INGEST_MAX_AGE": "2200h"}))); err != nil || c.IngestMaxAge != 2200*time.Hour {
+		t.Errorf("a longer window: %v %v", c.IngestMaxAge, err)
+	}
+	for _, bad := range []string{"90", "soon", "30m", "-5h"} {
+		if _, err := Load(env(with(map[string]string{"TOWER_INGEST_MAX_AGE": bad}))); err == nil || !strings.Contains(err.Error(), "TOWER_INGEST_MAX_AGE") {
+			t.Errorf("%q: %v", bad, err)
+		}
 	}
 	c, err = Load(env(with(map[string]string{"TOWER_BASE_URL": "https://tower.example.test"})))
 	if err != nil || !c.CookieSecure() {

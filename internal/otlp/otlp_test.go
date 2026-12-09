@@ -362,3 +362,11 @@ func TestTwoPeoplesIdenticalCountersAreTwoDataPoints(t *testing.T) {
 		t.Errorf("the second person's counter would be dropped as a duplicate: %+v", res.Facts)
 	}
 }
+
+func TestAnAbsurdTimestampDoesNotWrapIntoThePast(t *testing.T) {
+	res := MapLogs(logReq(nil, &logs.LogRecord{TimeUnixNano: ^uint64(0),
+		Body: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: "claude_code.api_request"}}}))
+	if len(res.Facts) != 1 || res.Facts[0].At.Year() < 2200 {
+		t.Errorf("%+v", res.Facts)
+	}
+}
