@@ -108,8 +108,9 @@ CREATE TABLE identity_links (
 
 CREATE INDEX identity_links_member ON identity_links (org_id, member_id);
 
--- Identities that no member matched yet. The usage stays in usage_records with member_id NULL and the same
--- identity_key, so it counts against the organization and moves when the identity is mapped.
+-- Identities that no member matched yet. Their usage stays in usage_records with member_id NULL, so it counts against
+-- the organization, and moves to the member when the identity is mapped. Every record keeps its identity_key, so a
+-- wrong mapping can be undone: the records go back to the queue.
 
 CREATE TABLE unmatched_identities (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -132,7 +133,7 @@ CREATE TABLE usage_records (
     record_id          text NOT NULL,
     tool_id            text NOT NULL,
     member_id          uuid,
-    identity_key       text,                          -- set while member_id is NULL
+    identity_key       text NOT NULL,                 -- the strongest handle the source gave; kept after matching
     model              text NOT NULL DEFAULT '',      -- normalized
     raw_model          text NOT NULL DEFAULT '',      -- as the vendor wrote it
     input_tokens       bigint NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
@@ -150,7 +151,7 @@ CREATE TABLE usage_records (
     pull_requests      integer NOT NULL DEFAULT 0 CHECK (pull_requests >= 0),
     edits_accepted     integer NOT NULL DEFAULT 0 CHECK (edits_accepted >= 0),
     edits_rejected     integer NOT NULL DEFAULT 0 CHECK (edits_rejected >= 0),
-    active_seconds     bigint NOT NULL DEFAULT 0 CHECK (active_seconds >= 0),
+    active_ms          bigint NOT NULL DEFAULT 0 CHECK (active_ms >= 0),
     cost_micros        bigint CHECK (cost_micros >= 0),
     cost_basis         text CHECK (cost_basis IN ('estimated', 'billed')),
     price_version      integer REFERENCES price_versions (version),
@@ -160,8 +161,7 @@ CREATE TABLE usage_records (
     FOREIGN KEY (org_id, source_id) REFERENCES sources (org_id, id),
     FOREIGN KEY (org_id, member_id) REFERENCES members (org_id, id),
     FOREIGN KEY (org_id, tool_id) REFERENCES org_tools (org_id, tool_id),
-    CHECK (member_id IS NOT NULL OR identity_key IS NOT NULL),
-    CHECK (member_id IS NULL OR identity_key IS NULL),
+    CHECK (identity_key ~ '^(email|account_uuid|device):.+'),
     CHECK ((cost_micros IS NULL) = (cost_basis IS NULL))
 ) PARTITION BY RANGE (occurred_at);
 
@@ -226,11 +226,11 @@ CREATE TABLE usage_hourly (
     pull_requests      integer NOT NULL,
     edits_accepted     integer NOT NULL,
     edits_rejected     integer NOT NULL,
-    active_seconds     bigint NOT NULL,
+    active_ms          bigint NOT NULL,
     cost_micros        bigint NOT NULL,
     unpriced_records   integer NOT NULL,
     FOREIGN KEY (org_id, member_id) REFERENCES members (org_id, id),
-    CHECK (bucket = date_trunc('hour', bucket))
+    CHECK (bucket AT TIME ZONE 'UTC' = date_trunc('hour', bucket AT TIME ZONE 'UTC'))
 );
 
 CREATE UNIQUE INDEX usage_hourly_key
@@ -259,7 +259,7 @@ CREATE TABLE usage_daily (
     pull_requests      integer NOT NULL,
     edits_accepted     integer NOT NULL,
     edits_rejected     integer NOT NULL,
-    active_seconds     bigint NOT NULL,
+    active_ms          bigint NOT NULL,
     cost_micros        bigint NOT NULL,
     unpriced_records   integer NOT NULL,
     FOREIGN KEY (org_id, member_id) REFERENCES members (org_id, id)
@@ -290,7 +290,7 @@ $$;
 GRANT SELECT ON price_versions, prices TO tower_app;
 GRANT SELECT, INSERT, UPDATE ON sources TO tower_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON inbox, identity_links, unmatched_identities, usage_hourly, usage_daily TO tower_app;
--- Usage records are never edited, except to attach an unmatched identity to a member.
+-- Usage records are never edited, except to attach an identity to a member or take it back.
 GRANT SELECT, INSERT ON usage_records TO tower_app;
-GRANT UPDATE (member_id, identity_key) ON usage_records TO tower_app;
+GRANT UPDATE (member_id) ON usage_records TO tower_app;
 GRANT EXECUTE ON FUNCTION ensure_usage_partition(timestamptz) TO tower_app;

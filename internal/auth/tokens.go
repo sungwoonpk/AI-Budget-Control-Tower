@@ -53,3 +53,15 @@ func ParseToken(token string) (orgID string, err error) {
 
 // Equal compares two secrets without leaking where they differ.
 func Equal(a, b string) bool { return equal(a, b) }
+
+// NewSecret returns a new random secret for a token.
+func NewSecret() (string, error) { return newSecret() }
+
+// HashSecret is what the database stores for a secret.
+func HashSecret(secret string) []byte { return hashSecret(secret) }
+
+// FormatToken joins the organization id and the secret into the token a holder carries.
+func FormatToken(orgID, secret string) string { return formatToken(orgID, secret) }
+
+// SplitToken splits a token into organization id and secret, checking only its shape.
+func SplitToken(token string) (orgID, secret string, err error) { return parseToken(token) }
