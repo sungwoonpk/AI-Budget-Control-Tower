@@ -23,18 +23,22 @@ const (
 	SeatsRead      Permission = "seats.read"      // see seats of the members in scope
 	SeatsWrite     Permission = "seats.write"     // open and close seats
 	AuditRead      Permission = "audit.read"      // read the audit log
+	IngestRead     Permission = "ingest.read"     // see tools, sources, the unmatched queue and prices
+	IngestWrite    Permission = "ingest.write"    // enable tools, make and revoke source tokens, map identities
 )
 
-var all = []Permission{UnitsRead, UnitsWrite, DirectoryRead, DirectoryWrite, RolesWrite, SeatsRead, SeatsWrite, AuditRead}
+var all = []Permission{UnitsRead, UnitsWrite, DirectoryRead, DirectoryWrite, RolesWrite, SeatsRead, SeatsWrite, AuditRead,
+	IngestRead, IngestWrite}
 
 // rolePermissions is the whole policy in one table. Everyone may read the unit tree; a member's own record is handled
 // by the handlers, not by a permission. Finance sees costs and reports (later milestones), not who is in a team.
-// Admin runs settings and the directory but does not get usage.
+// Admin runs settings and the directory but does not get usage. Finance may see how usage is collected and priced, not
+// change it.
 var rolePermissions = map[string][]Permission{
 	org.RoleOwner:   all,
-	org.RoleAdmin:   {UnitsRead, UnitsWrite, DirectoryRead, DirectoryWrite, RolesWrite, SeatsRead, SeatsWrite, AuditRead},
+	org.RoleAdmin:   {UnitsRead, UnitsWrite, DirectoryRead, DirectoryWrite, RolesWrite, SeatsRead, SeatsWrite, AuditRead, IngestRead, IngestWrite},
 	org.RoleManager: {UnitsRead, DirectoryRead, SeatsRead},
-	org.RoleFinance: {UnitsRead},
+	org.RoleFinance: {UnitsRead, IngestRead},
 }
 
 // Identity is a signed-in member and the roles they hold.

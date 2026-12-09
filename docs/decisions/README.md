@@ -10,3 +10,6 @@ number; an old one is never rewritten, only superseded by a new one that says so
 | [0003](0003-email-link-confirm-page.md) | The sign-in link opens a button, it does not sign in |
 | [0004](0004-audit-chain-in-sql.md) | The audit hash chain is computed in SQL |
 | [0005](0005-tests-against-real-postgres.md) | Database tests run against a real PostgreSQL |
+| [0006](0006-inbox-then-processor-rebuildable-rollups.md) | Receive into an inbox, process in batches, rebuild rollups |
+| [0007](0007-privacy-allow-list.md) | Privacy by allow-list, in one place |
+| [0008](0008-events-or-metrics-never-both.md) | Events or metrics for tokens and cost, never both |

@@ -1,6 +1,6 @@
 # Security notes
 
-What the foundation defends against, how, and where the test is. Anything not listed is not defended yet.
+What the product defends against, how, and where the test is. Anything not listed is not defended yet.
 
 | Threat | Defense | Test |
 |---|---|---|
@@ -22,6 +22,17 @@ What the foundation defends against, how, and where the test is. Anything not li
 | Cross-site scripting through pages | `html/template` for every page, a strict content security policy, `nosniff`, no framing | `TestLinkPagesRefuseBadInput`, `TestResponsesCarrySecurityHeaders` |
 | Mail header injection | addresses and headers are validated, subjects encoded | `TestFormatRefusesInjectionAndEncodesNonASCII` |
 | Secrets in logs | the request log never records the query string, where links carry their token | by construction in `logRequests` |
+| Prompts or code reaching storage | one allow-list per event and metric; whatever is not on it is dropped before the inbox; a test feeds every known content field and a field nobody has heard of | `TestOnlyAllowListedAttributesSurvive`, `TestDroppedReasonsNeverCarryTheSendersNames` |
+| A source token leaking from the database | only a hash is stored; the token is shown once and never listed or logged | `TestToolsSourcesAndPricesOverHTTP` |
+| Guessing source tokens | 256-bit secrets, a per-address limit on unknown tokens, one answer for unknown and revoked | `TestRefusals`, `TestSourcesAuthenticateAndRevoke` |
+| A token used for another organization | the token carries its organization and the lookup runs inside it | `TestSourcesAuthenticateAndRevoke` |
+| A small body that expands without limit | the limit applies after decompression | `TestDecodingLimitsAndEncodings` |
+| A sender spreading records over years (a partition each) | a time window on receipt, and the database refuses partitions outside a range | `TestTimestampWindowAndPartitions` |
+| One export counted twice | a key per record in the inbox, and a second one on usage records | `TestSecondGuardAgainstDoubleCounting` |
+| Two people's identical counters collapsing into one | the sender is part of every record id | `TestTwoPeoplesIdenticalCountersAreTwoDataPoints` |
+| A timestamp beyond int64 wrapping into the past | clamped, then refused by the window | `TestAnAbsurdTimestampDoesNotWrapIntoThePast` |
+| Rewriting usage after the fact | the application role can insert usage records and change only `member_id` | `TestApplicationRoleCannotRewriteUsage` |
+| One organization reading or writing another's usage | row level security on every ingest table | `TestOrganizationsSeeOnlyTheirOwnUsage` |
 | Known vulnerable dependencies | `govulncheck` in CI | CI job `vuln` |
 
 ## What is not defended yet
@@ -34,6 +45,10 @@ What the foundation defends against, how, and where the test is. Anything not li
 - **Mail goes over plain SMTP** to a trusted relay (the mail catcher locally). Authenticated, encrypted delivery comes
   with the notification work in milestone 5.
 - **The local stack is not hardened.** Its passwords are throwaway and written in the compose file.
+- **The receiver speaks plain HTTP.** The bearer token crosses the network as it is; terminate TLS in front of it.
+- **The Gemini CLI mapping is unverified.** Its field names come from the documentation; until a real capture exists a
+  field it sends under another name is silently not used, never stored.
+- **The OTLP rate limits are in memory**, per process, and keyed by the connection's address like the sign-in limit.
 - **No SAML, no SCIM** (milestone 10).
 
 ## Reporting

@@ -1,6 +1,7 @@
 # The whole product on one machine: `make stack-up`, then open http://localhost:8080.
 #
 #   tower     http://localhost:8080   the product
+#             http://localhost:4318   where agents send telemetry (OTLP over HTTP)
 #   mailpit   http://localhost:8025   catches the sign-in emails
 #   keycloak  http://localhost:8081   single sign-on (user lena.novak@kestrel.example, password demo)
 #
@@ -79,6 +80,7 @@ services:
       TOWER_OIDC_CLIENT_SECRET: dev-secret
     ports:
       - "8080:8080"
+      - "4318:4318"
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -86,6 +88,17 @@ services:
         condition: service_started
       keycloak:
         condition: service_healthy
+
+  # Not started by stack-up. `make simulate` sends a month of telemetry for the simulated company to the receiver.
+  simulate:
+    image: ai-budget-control-tower:compose
+    pull_policy: never
+    profiles: ["tools"]
+    command: ["simulate", "-org", "kestrel-labs", "-endpoint", "http://tower:4318"]
+    environment:
+      TOWER_DATABASE_URL: postgres://tower:tower@postgres:5432/tower
+    depends_on:
+      - tower
 
 volumes:
   pgdata:

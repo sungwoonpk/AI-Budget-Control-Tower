@@ -6,12 +6,19 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // Config is everything the server needs from outside.
 type Config struct {
-	Addr        string
-	DatabaseURL string
+	Addr string
+	// OTLPAddr is where the telemetry receiver listens (OTLP over HTTP, conventionally port 4318). "off" turns the
+	// receiver off, for a deployment that runs it elsewhere or not at all.
+	OTLPAddr string
+	// IngestMaxAge is how old a record's timestamp may be when it arrives (TOWER_INGEST_MAX_AGE, a Go duration such as
+	// 840h). Longer than the default only to load history, for example from the simulator.
+	IngestMaxAge time.Duration
+	DatabaseURL  string
 	// BaseURL is how browsers reach the server, for example http://localhost:8080. Sign-in links and the OIDC
 	// redirect are built from it, and the cookie is marked Secure when it is https.
 	BaseURL string
@@ -38,6 +45,7 @@ type Config struct {
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{
 		Addr:             orDefault(getenv("TOWER_ADDR"), ":8080"),
+		OTLPAddr:         orDefault(getenv("TOWER_OTLP_ADDR"), ":4318"),
 		DatabaseURL:      getenv("TOWER_DATABASE_URL"),
 		BaseURL:          strings.TrimRight(getenv("TOWER_BASE_URL"), "/"),
 		Secret:           getenv("TOWER_SECRET"),
@@ -50,8 +58,27 @@ func Load(getenv func(string) string) (Config, error) {
 		OIDCClientID:     getenv("TOWER_OIDC_CLIENT_ID"),
 		OIDCClientSecret: getenv("TOWER_OIDC_CLIENT_SECRET"),
 	}
-	return c, c.Validate()
+	var errs []error
+	c.IngestMaxAge = 35 * 24 * time.Hour
+	if v := getenv("TOWER_INGEST_MAX_AGE"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Hour {
+			errs = append(errs, errors.New("TOWER_INGEST_MAX_AGE must be a duration of at least an hour, such as 840h"))
+		} else {
+			c.IngestMaxAge = d
+		}
+	}
+	if err := c.Validate(); err != nil {
+		errs = append(errs, errors.Unwrap(err))
+	}
+	if len(errs) == 0 {
+		return c, nil
+	}
+	return c, fmt.Errorf("configuration: %w", errors.Join(errs...))
 }
+
+// OTLPEnabled reports whether the telemetry receiver should run.
+func (c Config) OTLPEnabled() bool { return c.OTLPAddr != "off" }
 
 // OIDCEnabled reports whether single sign-on is configured.
 func (c Config) OIDCEnabled() bool { return c.OIDCIssuer != "" }

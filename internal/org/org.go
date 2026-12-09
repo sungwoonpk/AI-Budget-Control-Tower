@@ -65,6 +65,9 @@ func mapErr(err error) error {
 	return err
 }
 
+// MapError is mapErr for packages that write their own queries: not found, conflict or invalid, else the error itself.
+func MapError(err error) error { return mapErr(err) }
+
 func constraintHint(pg *pgconn.PgError) string {
 	if pg.ConstraintName != "" {
 		return pg.ConstraintName
